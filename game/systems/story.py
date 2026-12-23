@@ -12,7 +12,8 @@ SUNRISE = (
 PALACE = ((8, ("王城裡，反抗軍與國王軍倒了滿地。", "反抗軍已經為你打通了一條路。")),)
 
 NOTE_POSITION = 470, 1130
-PINNED_POSITION = 2370, 742
+CELLAR_POSITION = 2398, 738
+PINNED_POSITION = 2398, 730  # against the pillar beside the cellar
 
 
 @dataclass(frozen=True)
@@ -33,7 +34,7 @@ ARRIVAL = Step("與同伴會合", (520, 520), math.inf, "companion_search", "com
 NOTE = Step("沿左下方的路尋找線索", high=780, warning="同伴往右邊去了。先沿左下方的路找找看。")
 CROSSROADS = Step("到十字路口與同伴會合", (1185, 700), 120, "companion_crossroads", "companion_warned",
                   high=1290, warning="同伴就在十字路口，先去會合。")
-CELLAR = Step("往右前進，尋找地窖", PINNED_POSITION, 170, "companion_cellar", "captain_met",
+CELLAR = Step("往右前進，尋找地窖", CELLAR_POSITION, 170, "companion_cellar", "captain_met",
               low=1060, warning="有人循著動靜來了，只能往前走了。")
 # Saves from before this story was added join at the cellar and may walk anywhere.
 OLD_SAVE_CELLAR = Step(CELLAR.objective, CELLAR.companion, CELLAR.reach, CELLAR.dialogue, CELLAR.flag)

@@ -85,7 +85,8 @@ class WorldScene(Scene):
         if any(gate.encounter == "captain" for gate in world.exits):
             self.npc_sprites["captain"] = self.load_sprite("captain", self.captain_height, "battle")
             self.companion_walk = self.load_walk_frames("companion-walk.png")
-            self.pinned_companion = self.build_pinned_companion()
+            pinned = self.app.paint.image("companion-pinned.png", "world")
+            self.pinned_companion = pygame.transform.scale_by(pinned, self.traveler_height * self.zoom / 27)
         # Scene-only parts of the cellar cutscene.
         self.companion_leaving = None
         self.speared = False
@@ -141,17 +142,6 @@ class WorldScene(Scene):
         if not visible:
             raise ValueError(f"角色貼圖沒有可見像素：{name}")
         return self.scale_sprite(source.subsurface(visible), round(height * self.zoom))
-
-    def build_pinned_companion(self):
-        """The companion held against the wall by the captain's spear."""
-        cycle = self.companion_walk.get("left")
-        if cycle is None:
-            return None
-        spear = pygame.transform.rotate(self.app.paint.image("guardian-spear.png", "battle"), 90)
-        image = pygame.Surface((spear.get_width(), cycle.idle.get_height()), pygame.SRCALPHA)
-        image.blit(cycle.idle, cycle.idle.get_rect(midbottom=image.get_rect().midbottom))
-        image.blit(spear, spear.get_rect(center=(image.get_width() // 2 - 20, round(image.get_height() * .66))))
-        return image
 
     def load_walk_frames(self, filename="player-walk.png"):
         assets = self.app.paint.assets / "world"
@@ -616,7 +606,8 @@ class WorldScene(Scene):
         name = properties(npc).get("sprite")
         shadow = pygame.Rect(0, 0, 80, 22) if name == "captain" else pygame.Rect(0, 0, 44, 14)
         shadow.center = x, y
-        pygame.draw.ellipse(canvas, "#191617", shadow)
+        if npc.get("shadow", True):
+            pygame.draw.ellipse(canvas, "#191617", shadow)
         sprite = npc.get("image") or self.npc_sprites.get(name)
         if sprite is not None:
             canvas.blit(sprite, sprite.get_rect(midbottom=(x, y + 2)))
@@ -701,7 +692,7 @@ class WorldScene(Scene):
         if self.speared or (step is None and session.flags.get("captain_met")
                             and not session.flags.get("relic_obtained")):
             x, y = story.PINNED_POSITION
-            yield {"name": "同伴", "x": x, "y": y, "image": self.pinned_companion}
+            yield {"name": "同伴", "x": x, "y": y, "image": self.pinned_companion, "shadow": False}
         elif step is not None and step.companion and self.companion_walk:
             facing = "right" if session.position[0] > step.companion[0] else "left"
             x, y = step.companion

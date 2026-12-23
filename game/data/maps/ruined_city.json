@@ -127,7 +127,7 @@
       "name": "Exits",
       "type": "objectgroup",
       "objects": [
-        {"name": "前往地牢", "x": 2448, "y": 670, "width": 66, "height": 48, "properties": [{"name": "targetMap", "value": "trial_dungeon", "type": "string"}, {"name": "targetSpawn", "value": "entry", "type": "string"}, {"name": "encounter", "value": "captain", "type": "string"}, {"name": "guardX", "value": 2422, "type": "int"}, {"name": "guardY", "value": 743, "type": "int"}]},
+        {"name": "前往地牢", "x": 2448, "y": 670, "width": 66, "height": 48, "properties": [{"name": "targetMap", "value": "trial_dungeon", "type": "string"}, {"name": "targetSpawn", "value": "entry", "type": "string"}, {"name": "encounter", "value": "captain", "type": "string"}, {"name": "guardX", "value": 2462, "type": "int"}, {"name": "guardY", "value": 752, "type": "int"}]},
         {"name": "前往皇城", "x": 2112, "y": 315, "width": 51, "height": 57, "properties": [{"name": "targetMap", "value": "royal_city", "type": "string"}, {"name": "targetSpawn", "value": "entry", "type": "string"}, {"name": "requiresFlag", "value": "relic_obtained", "type": "string"}, {"name": "light", "value": true, "type": "bool"}]}
       ]
     },
