@@ -8,7 +8,11 @@ from domain.items import FLOWER, IRON_POTION, MEDIUM_POTION, RESET_BOOK
 from domain.shop import Offer, trade
 from scenes.battle import BattleScene
 from scenes.inventory import InventoryScene
-from systems.attacks import ATTACKS
+from systems.attacks import (
+    ATTACKS, KING_SECOND_STAGE, ArrowHoming, ArrowRing, ArrowSpread, CaptainLunge, CaptainShield, GuardianCross,
+    GuardianSpiral, GuardianWeb, KingHook, KingRockfall, KingSweep, KingThrust, KingWaves, KingWiden, SpearCombo,
+    SpearRain, SpearThrust, SwordCross, SwordSpin, SwordSweep,
+)
 
 
 def map_data(spawns=(), exits=(), art=None):
@@ -70,16 +74,34 @@ def press(app, key=pygame.K_RETURN):
                        pygame.event.Event(pygame.KEYUP, key=key)])
 
 
+def survive_attack(app):
+    battle = app.stack.top
+    assert battle.phase == "dodge"
+    battle.invulnerable = battle.dodge_duration + 1
+    app.update(battle.dodge_duration)
+
+
+def perfect_strike(app):
+    app.update(.55)
+    press(app)
+    assert app.stack.top.phase == "result"
+    app.update(.85)
+
+
 def win_battle(app, strikes):
-    for i in range(strikes):
-        assert app.stack.top.phase == "command"
+    battle = app.stack.top
+    if battle.phase == "intro":
         press(app)
-        assert app.stack.top.phase == "aim"
-        app.update(.8)
+    for _ in range(strikes):
+        if battle.phase == "dodge":
+            survive_attack(app)
+        assert battle.phase == "command"
         press(app)
-        if i < strikes - 1:
-            assert app.stack.top.phase == "dodge"
-            app.update(4.2)
+        assert battle.phase == "aim"
+        perfect_strike(app)
+    assert battle.phase == "win"
+    app.render()
+    press(app)
 
 
 def visible_markers(app):
@@ -183,9 +205,12 @@ def test_adventure_entry_is_one_way_and_reloads(app):
     assert tutorial.phase == "fight"
     press(app)
     press(app)
+    assert tutorial.phase == "aim"
+    app.update(.3)
+    press(app)
     assert tutorial.phase == "fight"
     press(app)
-    app.update(.8)
+    app.update(.55)
     press(app)
     assert tutorial.phase == "item" and tutorial.practice.player.hp == 12
     press(app)
@@ -196,7 +221,7 @@ def test_adventure_entry_is_one_way_and_reloads(app):
     assert app.stack.top is tutorial and tutorial.phase == "item"
     press(app)
     app.render()
-    press(app)
+    press(app, pygame.K_u)
     assert app.stack.top is tutorial and tutorial.phase == "finish"
     assert tutorial.practice.player.hp == 20 and not tutorial.practice.inventory
     app.render()
@@ -310,7 +335,7 @@ def test_market_trades_confirm_once_and_purchases_work_in_battle(app, monkeypatc
     assert restored.inventory[MEDIUM_POTION] == 1 and restored.player.gold == 13
 
     session.player.hp = 5
-    battle = BattleScene(app, "ruins_archer")
+    battle = BattleScene(app, "royal_hammer")
     app.stack.push(battle)
     press(app, pygame.K_LEFT)
     press(app)
@@ -340,20 +365,23 @@ def test_purchased_equipment_and_combat_effects(app, monkeypatch):
     battle = BattleScene(app, "king")
     app.stack.push(battle)
     assert battle.timing_window == pytest.approx(.15)
-    assert battle.heart_speed == pytest.approx(275.5)
+    assert battle.strong_zone == pytest.approx(.13)
     assert battle.hit_radius == pytest.approx(19.8)
-    battle.elapsed = battle.aim_duration * .63
+    battle.phase = "aim"
+    battle.elapsed = 1.1 * .6
     battle.strike()
-    assert battle.opponent.hp - battle.enemy_hp == 18
+    assert battle.result[0] == "強力命中"
+    assert battle.opponent.hp - battle.enemy_hp == 11
     battle.phase = "item"
     battle.choice = battle.item_options().index(IRON_POTION)
     battle.use_battle_item()
     assert battle.ironwall and IRON_POTION not in session.inventory
-    monkeypatch.setattr(battle, "projectiles", lambda: (battle.heart,))
-    battle.update_dodge(0)
+    assert battle.heart_speed == pytest.approx(395 * .95)
+    monkeypatch.setattr(battle.attack, "hit", lambda shrink: shrink == pytest.approx(2.2))
+    battle.update_dodge(.01)
     assert session.player.hp == 20 and not battle.ward_available
-    assert battle.invulnerable == pytest.approx(1.05)
-    battle.update_dodge(1.06)
+    assert battle.invulnerable == pytest.approx(1.52)
+    battle.update_dodge(1.53)
     assert session.player.hp == 19
     battle.start_dodge("")
     assert battle.ward_available
@@ -383,7 +411,10 @@ def test_flower_and_reset_book_work_from_their_menus(app):
     press(app)
     assert battle.phase == "act" and battle.persuasion == 1 and FLOWER not in session.inventory
     press(app)
-    assert app.stack.top.name == "world" and session.player.gold == 11
+    assert battle.phase == "win" and session.player.gold == 11
+    app.render()
+    press(app)
+    assert app.stack.top.name == "world"
     session.skills.extend(("arcane_lessons", "arcane_lessons", "light_step"))
     session.player.skill_points = 2
     bag = InventoryScene(app)
@@ -394,7 +425,7 @@ def test_flower_and_reset_book_work_from_their_menus(app):
     press(app, pygame.K_RIGHT)
     press(app)
     assert session.skills == [] and session.player.skill_points == 5 and RESET_BOOK not in session.inventory
-    assert BattleScene(app, "king").heart_speed == pytest.approx(290)
+    assert BattleScene(app, "king").speed_factor == 1
 
 
 def test_active_talents_take_effect_from_the_combat_menu(app):
@@ -405,48 +436,160 @@ def test_active_talents_take_effect_from_the_combat_menu(app):
     session.player.hp = 10
     battle = BattleScene(app, "king")
     app.stack.push(battle)
+    press(app)
+    survive_attack(app)
     press(app, pygame.K_k)
     assert battle.phase == "skill"
     app.render()
     press(app, pygame.K_RIGHT)
     press(app)
     assert session.player.hp == 16 and battle.skill_uses["resolve"] == 0
-    app.update(4.2)
+    survive_attack(app)
     press(app, pygame.K_k)
     press(app)
     assert battle.phase == "aim" and battle.power_strike
-    app.update(.8)
-    press(app)
+    perfect_strike(app)
     assert battle.opponent.hp - battle.enemy_hp == 16 and battle.armor_break_until == 4
-    app.update(4.2)
+    survive_attack(app)
     press(app, pygame.K_k)
     press(app, pygame.K_RIGHT)
     press(app, pygame.K_RIGHT)
     press(app)
     assert battle.opponent.hp - battle.enemy_hp == 23 and battle.skill_uses["ember_wrath"] == 1
-    app.update(4.2)
+    survive_attack(app)
     assert battle.opponent.hp - battle.enemy_hp == 25
 
 
-def test_each_enemy_attack_has_rendered_warnings_and_live_projectiles(app):
+def test_each_enemy_move_is_drawn_and_gives_time_to_react(app):
     app.new_game()
-    canvas = app.viewport.canvas
-    for enemy, attacks in ATTACKS.items():
+    for enemy, moves in (*ATTACKS.items(), ("king", KING_SECOND_STAGE)):
         battle = BattleScene(app, enemy)
         app.stack.push(battle)
-        for index, (title, _) in enumerate(attacks):
-            battle.round = index + (0 if battle.opponent.opens_with_attack else 1)
-            battle.start_dodge("")
-            assert battle.attack_name == title
-            saw_warning, saw_projectile = False, False
-            for elapsed in (.25, .7, .95, 1.4, 1.9, 2.7, 3.5):
-                battle.elapsed = elapsed
-                saw_warning |= any(shot.warning for shot in battle.shots())
-                saw_projectile |= bool(list(battle.projectiles()))
-                if elapsed in (.25, 1.4):
-                    battle.draw_phase(canvas)
-            assert saw_warning and saw_projectile, (enemy, title)
+        for move in moves:
+            battle.start_dodge("測試", move=move)
+            attack = battle.attack
+            width, height = attack.size
+            hit_times = []
+            while attack.time < attack.duration - .1:
+                attack.advance(.05, (0, 0))
+                assert 0 < attack.heart.x < width and 0 < attack.heart.y < height
+                if hit := attack.hit():
+                    hit_times.append(attack.time)
+                    attack.absorb(hit)
+                if round(attack.time * 20) % 8 == 0:
+                    battle.draw_attack(app.viewport.canvas)
+            assert not hit_times or min(hit_times) >= .7, move.name
         app.stack.pop()
+
+
+@pytest.mark.parametrize(("move", "first_hit"), (
+    # Measured from the team's Figma prototypes with an idle heart.
+    (SpearThrust, .75), (SpearCombo, .75), (SpearRain, 1.48), (ArrowRing, 1.98), (ArrowSpread, 2.02),
+    (ArrowHoming, 1.95), (SwordSweep, 2.0), (SwordCross, 1.73), (SwordSpin, .95), (CaptainShield, 2.32),
+    (CaptainLunge, 1.92), (GuardianCross, 2.32), (GuardianWeb, 3.47), (GuardianSpiral, 2.98), (KingSweep, 1.78),
+    (KingRockfall, 2.42), (KingThrust, 1.43), (KingWaves, 1.77), (KingHook, 2.42), (KingWiden, 2.42),
+))
+def test_moves_keep_the_prototype_timing(move, first_hit):
+    attack = move()
+    while not attack.hit():
+        attack.advance(1 / 60)
+        assert attack.time < attack.duration
+    assert attack.time == pytest.approx(first_hit, abs=.04)
+
+
+def test_enemy_opening_follows_the_prototypes(app):
+    app.new_game()
+    for enemy, phase in (("ruins_scout", "dodge"), ("ruins_archer", "intro"), ("trial_guardian", "intro"),
+                         ("king", "intro"), ("ruins_swordsman", "command"), ("royal_hammer", "command"),
+                         ("captain", "command")):
+        battle = BattleScene(app, enemy)
+        app.stack.push(battle)
+        assert (battle.phase, battle.round) == (phase, 1)
+        app.render()
+        app.stack.pop()
+
+
+def test_fight_accepts_mouse_and_space_but_ignores_a_double_tap(app, monkeypatch):
+    app.new_game()
+    monkeypatch.setattr(app.viewport, "point", lambda pos: pos)
+    click = pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=BattleScene.commands[0].center, button=1)
+    for finish in (click, pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE)):
+        battle = BattleScene(app, "captain")
+        app.stack.push(battle)
+        app.handle_events([click, click])
+        assert battle.phase == "aim"
+        app.update(.55)
+        app.handle_events([finish])
+        assert battle.phase == "result" and battle.result[:2] == ("完美命中", 10)
+        app.render()
+        app.stack.pop()
+
+
+def test_missing_the_power_bar_deals_no_damage_and_passes_the_turn(app):
+    app.new_game()
+    battle = BattleScene(app, "captain")
+    app.stack.push(battle)
+    press(app)
+    app.update(4.4)
+    assert battle.result[:2] == ("時機已過", 0) and battle.enemy_hp == 80
+    app.update(.85)
+    assert battle.phase == "dodge"
+
+
+def test_boss_menus_only_offer_usable_actions(app):
+    app.new_game()
+    app.session.inventory.clear()
+    battle = BattleScene(app, "trial_guardian")
+    app.stack.push(battle)
+    press(app)
+    survive_attack(app)
+    assert "逃跑" not in battle.action_options()
+    press(app, pygame.K_RIGHT)
+    press(app)
+    press(app)
+    assert battle.phase == "act" and "裂網" in battle.notice
+    press(app, pygame.K_ESCAPE)
+    press(app, pygame.K_RIGHT)
+    press(app)
+    assert battle.option_labels() == ("返回",) and "沒有" in battle.notice
+    app.render()
+    press(app)
+    assert battle.phase == "command"
+
+
+def test_king_changes_form_and_moves_at_low_health(app):
+    app.new_game()
+    battle = BattleScene(app, "king")
+    app.stack.push(battle)
+    press(app)
+    assert type(battle.attack) is ATTACKS["king"][0]
+    survive_attack(app)
+    battle.hurt_enemy(63)
+    assert battle.stage == 1
+    battle.hurt_enemy(1)
+    assert battle.stage == 2 and battle.enemy_hp == 86
+    for move in (*KING_SECOND_STAGE, KING_SECOND_STAGE[0]):
+        battle.start_dodge()
+        assert type(battle.attack) is move
+        app.render()
+
+
+def test_heart_follows_a_dragged_pointer_until_a_key_is_used(app, monkeypatch):
+    app.new_game()
+    monkeypatch.setattr(app.viewport, "point", lambda pos: pos)
+    battle = BattleScene(app, "ruins_archer")
+    app.stack.push(battle)
+    press(app)
+    battle.invulnerable = 99
+    corner = battle.arena().move(100, 80).topleft
+    app.handle_events([pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=battle.arena().center, button=1),
+                       pygame.event.Event(pygame.MOUSEMOTION, pos=corner, rel=(0, 0), buttons=(1, 0, 0))])
+    app.update(2)
+    assert tuple(battle.attack.heart) == pytest.approx((100, 80))
+    step(app, "d", .1)
+    assert battle.goal is None and tuple(battle.attack.heart) == pytest.approx((139.5, 80))
+    app.handle_events([pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=battle.pause_button.center, button=1)])
+    assert app.stack.top.name == "pause"
 
 
 def test_confirmed_end_discards_the_world_scene(app):
@@ -510,15 +653,15 @@ def test_roaming_encounters_respect_area_overlays_and_saved_cooldown(app, monkey
     step(app, "d", dt=.15)
     battle = app.stack.top
     assert battle.enemy == "ruins_scout"
-    assert battle.phase == "dodge" and battle.round == 0
+    assert battle.phase == "dodge" and battle.round == 1
     assert (battle.enemy_level, battle.enemy_hp, battle.opponent.damage) == (1, 20, 3)
     hp_before = session.player.hp
     for _ in range(24):
         app.update(.05)
     assert battle.phase == "dodge" and session.player.hp < hp_before
     app.render()
-    app.update(battle.dodge_duration)
-    assert battle.round == 1
+    survive_attack(app)
+    assert battle.phase == "command" and battle.round == 1
     win_battle(app, 1)
     assert session.encounter_cooldown == 8 and session.encounter_step_progress == 0
     assert not session.boss_results and session.player.exp == session.player.gold == 8

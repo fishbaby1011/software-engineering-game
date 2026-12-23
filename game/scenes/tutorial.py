@@ -5,9 +5,12 @@ import pygame
 from core.scenes import Scene
 from domain.items import POTION
 from domain.session import GameSession, STARTING_HP
-from scenes.battle import BattleScene, battle_background, draw_health, draw_heart
+from scenes.battle import (
+    AIM_SECONDS, STRONG_ZONE, BattleScene, battle_background, draw_health, draw_power_bar, power_position,
+)
 from scenes.inventory import InventoryScene
 from ui import theme as T
+from ui.hazards import draw_heart
 from ui.journey import RULE, SOFT
 
 
@@ -15,8 +18,8 @@ LESSONS = {
     "intro": ("「出發前，先和我練習一場吧。」", "「準備好就按 FIGHT，我會先教你躲開彈幕。」",
               "新手實戰・和父親一起練習"),
     "dodge": ("「用方向鍵移動紅色的心。」", "「往上或往下，避開橫著飛過來的彈幕。」", "教學 01 / 05・躲開彈幕"),
-    "fight": ("「避得好。現在按 FIGHT，試著出招。」", "「等游標進入金色區域，再按一次確認。」", "教學 02 / 05・第一次攻擊"),
-    "aim": ("「看準金色區域再按攻擊。」", "", "教學 02 / 05・第一次攻擊"),
+    "fight": ("「避得好。現在按 FIGHT，試著出招。」", "「等指針進入中央金色區，再按一次確認。」", "教學 02 / 05・第一次攻擊"),
+    "aim": ("「看準中央金色區再按攻擊。」", "", "教學 02 / 05・第一次攻擊"),
     "item": ("「剛才的反擊擦傷了你。看看血量。」", "「選 ITEM 打開背包，試試低級回復藥水。」", "教學 03 / 05・打開背包"),
     "finish": ("「好，血量回滿了。看到右下角了嗎？」", "「現在再按一次 FIGHT，就練完囉。」", "教學 05 / 05・收尾"),
     "complete": ("「做得好！這次你是自己打完的。」", "「下次卡住也別急，一步一步來就好。」", "新手教學完成"),
@@ -65,8 +68,8 @@ class TutorialScene(Scene):
 
     def update(self, dt):
         self.elapsed += dt
-        if self.phase == "aim" and self.elapsed >= BattleScene.aim_duration:
-            self.set_phase("fight", "游標滑過了，再按 FIGHT 試一次。")
+        if self.phase == "aim" and self.elapsed >= AIM_SECONDS:
+            self.set_phase("fight", "時機已過，再按 FIGHT 試一次。")
         if self.phase != "dodge":
             return
         inputs = self.app.input
@@ -101,8 +104,9 @@ class TutorialScene(Scene):
         elif self.phase == "fight":
             self.set_phase("aim")
         elif self.phase == "aim":
-            timing = abs(self.elapsed / BattleScene.aim_duration - .5)
-            if timing <= BattleScene.good_timing:
+            if self.elapsed < BattleScene.aim_guard:
+                return
+            if abs(power_position(self.elapsed) - .5) <= STRONG_ZONE:
                 self.app.audio.play("heavy")
                 self.practice.player.hp -= 8
                 self.set_phase("item")
@@ -149,11 +153,7 @@ class TutorialScene(Scene):
         p.text(canvas, "＊", (210, 582), 44, T.GOLD, pixel=True)
         p.text(canvas, line, (294, 583), 36, pixel=True, spacing=2)
         if self.phase == "aim":
-            p.panel(canvas, self.aim_bar, RULE, T.BG)
-            zone_width = round(self.aim_bar.w * 2 * BattleScene.good_timing)
-            pygame.draw.rect(canvas, T.GOLD, self.aim_bar.inflate(zone_width - self.aim_bar.w, -4))
-            x = self.aim_bar.x + round(self.aim_bar.w * self.elapsed / BattleScene.aim_duration)
-            pygame.draw.rect(canvas, T.TEXT, (x - 3, self.aim_bar.y - 7, 6, 50))
+            draw_power_bar(canvas, self.aim_bar, power_position(self.elapsed))
         else:
             p.text(canvas, self.notice or reply, (294, 649), 35, T.ERROR if self.notice else T.TEXT,
                    pixel=True, spacing=2)

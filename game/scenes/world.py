@@ -550,7 +550,7 @@ class WorldScene(Scene):
                 objective = self.world.props["resolvedObjective"]
             if any(encounter.get("enemy") == "trial_guardian" and self.active_encounter(encounter)
                    for encounter in self.world.encounters):
-                objective = "沿通道挑戰地牢試煉守衛"
+                objective = "沿通道挑戰地牢守護者"
         p.text(canvas, objective, (90, 776), 26)
         pygame.draw.rect(canvas, "#141114", (0, self.art_area.bottom, self.art_area.w, self.pause_rect.h))
         keys = self.app.settings.keys

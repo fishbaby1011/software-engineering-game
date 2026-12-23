@@ -80,7 +80,7 @@
       "name": "Encounters",
       "type": "objectgroup",
       "objects": [
-        {"name": "地牢試煉守衛", "enemy": "trial_guardian", "x": 1104, "y": 1118, "point": true, "untilFlag": "relic_obtained"}
+        {"name": "地牢守護者", "enemy": "trial_guardian", "x": 1104, "y": 1118, "point": true, "untilFlag": "relic_obtained"}
       ]
     },
     {

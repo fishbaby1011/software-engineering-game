@@ -137,6 +137,10 @@ class InventoryScene(Scene):
             return "卸下" if self.session.equipment.get(data.slot) == item else "裝備"
         return "使用" if item in POTIONS or item == RESET_BOOK else ""
 
+    def practice_use(self, event):
+        # The tutorial teaches U; every other bag keeps the confirm key.
+        return self.on_potion is not None and event.type == pygame.KEYDOWN and event.key == pygame.K_u
+
     def handle(self, event):
         inputs = self.app.input
         if inputs.pressed(event, "cancel"):
@@ -145,7 +149,7 @@ class InventoryScene(Scene):
             self.select_tab(self.tab + 1)
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_DELETE:
             self.discard()
-        elif inputs.pressed(event, "confirm"):
+        elif inputs.pressed(event, "confirm") or self.practice_use(event):
             self.use()
         elif any(inputs.pressed(event, action) for action in ("up", "down", "left", "right")):
             for action, step in (("up", -8), ("down", 8), ("left", -1), ("right", 1)):
@@ -189,7 +193,7 @@ class InventoryScene(Scene):
         p.right_text(canvas, f"{player.name}   等級 {player.level:02d}   |   HP {player.hp} / {player.max_hp}",
                      1752, 48, 24, T.GOLD, pixel=True)
         p.text(canvas, "背包", (168, 112), 56, pixel=True, spacing=8)
-        subtitle = "新手實戰 04 / 05  ·  使用低級回復藥水" if self.on_potion else "把微小的希望，帶在身上。"
+        subtitle = "教學 04 / 05・回復生命" if self.on_potion else "把微小的希望，帶在身上。"
         p.text(canvas, subtitle, (312, 144), 20, SOFT)
         p.right_text(canvas, f"已用容量  {len(bag)} / {INVENTORY_CAPACITY} 格", 1752, 122, 26)
 
@@ -290,12 +294,16 @@ class InventoryScene(Scene):
         action = self.use_label(item)
         if action:
             p.button(canvas, self.use_rect, action, focused=True, size=27)
-            p.right_text(canvas, "Enter", 1441, 788, 20, T.GOLD, pixel=True)
-            hint += f"    Enter {action}"
+            key = "Enter" if self.on_potion is None else "U"
+            p.right_text(canvas, key, 1441, 788, 20, T.GOLD, pixel=True)
+            hint += f"    {key} {action}"
         if item in ITEMS and self.on_potion is None and item not in session.equipment.values():
             p.button(canvas, self.discard_rect, "丟棄", size=27)
             p.right_text(canvas, "Del", 1696, 788, 20, SOFT, pixel=True)
             hint += "    Del 丟棄"
         p.text(canvas, hint, (168, 955), 19, T.MUTED)
+        if self.on_potion is not None:
+            p.text(canvas, f"選「使用」或按 U，喝下{item_name(POTION)}。", (1224, 856), 18, T.GOLD)
+            p.text(canvas, "＊ 爸爸在等你。喝完藥水就回去繼續練習。", (168, 992), 17, T.GOLD)
         p.button(canvas, self.back_rect, "返回", size=30)
         p.right_text(canvas, "Esc", 1728, 974, 20, SOFT, pixel=True)

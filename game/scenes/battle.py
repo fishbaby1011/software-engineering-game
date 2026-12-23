@@ -1,20 +1,21 @@
 import math
 from dataclasses import dataclass, replace
-from random import randint
+from random import choice, randint
 
 import pygame
 
 from core.scenes import Scene
 from domain.items import (
-    BATTLE_POTIONS, EQUIPMENT_SLOTS, FLOWER, IRON_POTION, POTION,
+    BATTLE_POTIONS, EQUIPMENT_SLOTS, FLOWER, IRON_POTION,
     equipped_in, heal_with_potion, item_name, remove_items,
 )
 from domain.session import MAX_GOLD, RELIC_BONUS
 from domain.talents import ACTIVE_TALENTS, TALENTS, talent_rank
 from scenes.common import PauseScene
-from systems.attacks import ATTACKS
+from systems.attacks import ATTACKS, KING_SECOND_STAGE, RANDOM_MOVES, CaptainAttack, KingShadows
 from systems.encounters import restart_cooldown
 from ui import theme as T
+from ui.hazards import HazardArt, draw_heart, king_portrait, tint
 from ui.journey import RULE, SELECTED, SOFT, map_name
 from ui.painter import SIZE
 
@@ -29,21 +30,41 @@ def battle_background(paint):
     return paint.backgrounds["battle"]
 
 
-def draw_health(paint, canvas, player):
-    paint.text(canvas, "HP", (1238, 810), 27)
-    paint.panel(canvas, (1308, 811, 306, 31), RULE, "#392823")
-    filled = math.ceil(player.hp * 10 / player.max_hp)
-    for i in range(filled):
-        pygame.draw.rect(canvas, T.GOLD, (1314 + i * 30, 817, 26, 20))
-    paint.right_text(canvas, f"{player.hp} / {player.max_hp}", 1752, 807, 32, T.TEXT, pixel=True)
+def draw_health(paint, canvas, player, y=807):
+    value = paint.text_image(f"{player.hp} / {player.max_hp}", 32, T.TEXT, True)
+    canvas.blit(value, (1752 - value.get_width(), y))
+    bar = pygame.Rect(0, y + 4, 306, 31)
+    bar.right = min(1614, 1752 - value.get_width() - 24)
+    paint.text(canvas, "HP", (bar.x - 70, y + 3), 27)
+    paint.panel(canvas, bar, RULE, "#392823")
+    color = "#ef857d" if player.hp <= player.max_hp * .3 else T.GOLD
+    for i in range(10):
+        filled = min(1, max(0, player.hp * 10 / player.max_hp - i))
+        if filled:
+            pygame.draw.rect(canvas, color, (bar.x + 6 + i * 30, bar.y + 6, max(1, round(26 * filled)), 20))
 
 
-def draw_heart(canvas, position):
-    x, y = map(round, position)
-    color = "#df444a"
-    pygame.draw.circle(canvas, color, (x - 6, y - 4), 8)
-    pygame.draw.circle(canvas, color, (x + 6, y - 4), 8)
-    pygame.draw.polygon(canvas, color, ((x - 14, y), (x + 14, y), (x, y + 14)))
+SWEEP_SECONDS = 1.1
+AIM_SECONDS = SWEEP_SECONDS * 4
+STRONG_ZONE, GRAZE_ZONE = .09, .33
+
+
+def power_position(elapsed):
+    """The needle runs from side to side; .5 is the centre of the bar."""
+    return 1 - abs(1 - elapsed / SWEEP_SECONDS % 2)
+
+
+def draw_power_bar(canvas, rect, position, strong=STRONG_ZONE):
+    rect = pygame.Rect(rect)
+    pygame.draw.rect(canvas, "#292019", rect)
+    for half, color in ((GRAZE_ZONE, "#543c25"), (strong, "#9f7237"), (strong / 3, T.GOLD)):
+        width = round(rect.w * half * 2)
+        pygame.draw.rect(canvas, color, (rect.centerx - width // 2, rect.y + 5, width, rect.h - 10))
+    pygame.draw.line(canvas, T.BG, (rect.centerx, rect.y + 5), (rect.centerx, rect.bottom - 6))
+    pygame.draw.rect(canvas, RULE, rect, 1)
+    x = rect.x + round(rect.w * position)
+    pygame.draw.rect(canvas, T.BG, (x - 4, rect.y - 5, 8, rect.h + 10))
+    pygame.draw.rect(canvas, "#fff1d4", (x - 3, rect.y - 4, 6, rect.h + 8))
 
 
 @dataclass(frozen=True)
@@ -54,35 +75,79 @@ class Opponent:
     damage: int
     reward: int
     can_spare: bool = False
-    opens_with_attack: bool = False
+    opening: str = "command"  # "command": player first, "attack": ambush, "intro": enemy first after START
 
 
 ROAMING_ENEMIES = {
-    "ruins_scout": Opponent("遺跡長槍兵", "持長槍巡守的士兵", 20, 3, 8, True, opens_with_attack=True),
-    "ruins_archer": Opponent("遺跡弓手", "擅長從遠處攻擊", 20, 3, 11, True),
+    "ruins_scout": Opponent("遺跡長槍兵", "持長槍巡守的士兵", 20, 3, 8, True, "attack"),
+    "ruins_archer": Opponent("遺跡弓手", "擅長從遠處攻擊", 20, 3, 11, True, "intro"),
     "ruins_swordsman": Opponent("遺跡劍士", "手持舊劍的巡邏士兵", 20, 3, 14, True),
     "royal_hammer": Opponent("皇城戰槌兵", "以重槌壓制對手的士兵", 20, 3, 12, True),
 }
 OPPONENTS = {
-    "captain": Opponent("隊長", "地牢入口的守衛", 80, 5, 30, True),
-    "trial_guardian": Opponent("地牢試煉守衛", "保護弒王之刃的雙生守衛", 120, 7, 38),
-    "king": Opponent("老王", "不肯退讓的守門人", 150, 8, 80),
+    "captain": Opponent("隊長", "不肯退讓的守門人", 80, 5, 30, True),
+    "trial_guardian": Opponent("地牢守護者", "保護弒王之刃的雙生守衛", 120, 7, 38, opening="intro"),
+    "king": Opponent("老王", "不肯退讓的守門人", 150, 8, 80, opening="intro"),
     **ROAMING_ENEMIES,
 }
-PORTRAITS = {
-    "ruins_scout": ("spearman.png", 1),
-    "ruins_archer": ("archer.png", 4),
-    "ruins_swordsman": ("swordsman.png", 4),
-    "royal_hammer": ("hammer.png", 4),
-    "captain": ("captain.png", 1),
-    "trial_guardian": ("trial_guardian.png", 4),
+# The second stage keeps the prototype's 24 : 32 split of the king's health.
+KING_SECOND_STAGE_HP = 86
+
+
+@dataclass(frozen=True)
+class Script:
+    label: str
+    opening: tuple
+    recovering: str
+    counter: str
+    observe: tuple
+    victory: tuple
+
+
+SCRIPTS = {
+    "ruins_scout": Script(
+        "長矛", ("遺跡長槍兵擋住了去路。", "現在，輪到你採取行動。"), "重新蓄勢中",
+        "長槍兵正在收回長矛，現在是反擊的機會。",
+        ("長槍兵會依序使出鎖定突刺、突刺與橫掃、落矛波。", "留意瞄準線，提前找出攻擊間的空隙。"),
+        ("你抓住破綻，揮出決定性的一擊。", "長槍兵放下長矛，讓開了道路。")),
+    "royal_hammer": Script(
+        "敵人二", ("皇城戰槌兵擋住了去路。", "現在，輪到你採取行動。"), "重新舉槌中",
+        "戰槌兵正重新舉槌，現在是反擊的機會。",
+        ("戰槌兵會落槌、放出震波，也會改變出手的快慢。", "槌頭停住時，真正的攻擊可能還沒到。"),
+        ("戰槌兵放下了手中的武器。", "守衛退開，前方的路已經打開。")),
+    "ruins_archer": Script(
+        "敵人三", ("遺跡弓手攔住了去路。", "每回合即時抽出一種箭招。移動愛心閃避，撐到倒數結束再反擊。"), "重新搭箭中",
+        "弓手正忙著搭箭，現在是反擊的機會。",
+        ("弓手有四種箭招：箭雨、圓環、擴散、動態追蹤。", "每回合隨機抽一招，撐到倒數結束即可反擊。"),
+        ("攻擊命中，遺跡弓手的身影逐漸淡去。", "箭矢落地，前方的通道已經清空。")),
+    "ruins_swordsman": Script(
+        "敵人四", ("遺跡劍士攔住了去路。", "劍士拔劍出鞘，四角也開始聚起劍氣。"), "收劍回防中",
+        "劍士收劍回防，現在是反擊的機會。",
+        ("遺跡劍士正在觀察你的動作。", "每回合抽一招，四角也會連發三波劍氣。"),
+        ("攻擊命中，遺跡劍士的身影逐漸淡去。", "劍氣消散了，前方的通道已經清空。")),
+    "captain": Script(
+        "BOSS 01", ("隊長擋住了去路。", "火光搖曳，他似乎還有話要說。"), "",
+        "準備好後，選擇 FIGHT 反擊。",
+        ("隊長會依序使出盾壓・五連刺、夾擊・六列飛刀、四角・鎖定突刺。", "觀察紅色預警，找出攻擊之間的空隙。"),
+        ("你躲過了所有階段的攻勢。", "隊長退讓了，地牢的入口就在前方。")),
+    "trial_guardian": Script(
+        "BOSS 02", ("地牢守護者攔住了去路。", "留意十字架和長槍的預告，閃過攻擊後再抓準時機反擊。"), "露出破綻",
+        "地牢守護者露出了破綻，現在是反擊的機會。",
+        ("地牢守護者依序使用墜十字、裂網雙擊、旋十字彈幕。", "藍色虛線是長槍的預告；裂網要等第二擊才會造成傷害。"),
+        ("你擊敗了地牢守護者。", "十字架停止轉動，地牢重歸寂靜。")),
+    "king": Script(
+        "BOSS", ("老王攔住了去路。", "先躲過折返的斧頭與中央旋劍，再抓住時機反擊。"), "露出破綻",
+        "老王露出了破綻，現在是反擊的機會。",
+        ("老王依序使用{moves}。", "別停在角落。留意斧頭與橫移斧風，抓準時機從缺口閃過。"),
+        ("你擊敗了老王。", "斧聲停了，王座沉默下來。")),
 }
-PROJECTILE_ART = {
-    "spear": ("spear.png", -90, (42, 13)),
-    "arrow": ("arrow.png", -90, (38, 10)),
-    "sword": ("sword.png", 90, (38, 13)),
-    "sword_upright": ("sword.png", 0, (13, 38)),
-    "hammer": ("hammer-strike.png", 0, (39, 26)),
+# Art file and number of animation frames laid out in a row.
+PORTRAITS = {
+    "ruins_scout": ("spearman", 1),
+    "ruins_swordsman": ("swordsman-ready", 1),
+    "royal_hammer": ("hammer", 4),
+    "captain": ("captain-knight", 1),
+    "trial_guardian": ("trial_guardian", 4),
 }
 
 
@@ -92,22 +157,27 @@ class BattleScene(Scene):
               ("ITEM", "道具", "battle-bag.svg"))
     commands = tuple(pygame.Rect(168 + i * 540, 884, 508, 104) for i in range(3))
     dialogue_box = pygame.Rect(168, 552, 1584, 220)
-    aim_bar = pygame.Rect(540, 656, 840, 36)
-    arena = pygame.Rect(640, 567, 640, 190)
+    start_button = pygame.Rect(704, 884, 512, 104)
+    power_box = pygame.Rect(520, 404, 880, 226)
+    power_bar = pygame.Rect(572, 494, 776, 40)
+    strike_button = pygame.Rect(1128, 556, 220, 50)
+    pause_button = pygame.Rect(1580, 994, 180, 48)
     skill_button = pygame.Rect(1092, 997, 318, 48)
-    aim_duration = 1.6
     good_timing = .11
-    dodge_duration = 4.2
+    result_seconds = .85
+    # Ignore the key press that opened the power bar when it is tapped twice.
+    aim_guard = .25
 
     def __init__(self, app, enemy, on_clear=None):
         super().__init__(app)
         session = app.session
         self.enemy = enemy
-        roaming = enemy in ROAMING_ENEMIES
-        self.music = None if roaming else "boss"
+        self.roaming = enemy in ROAMING_ENEMIES
+        self.music = None if self.roaming else "boss"
         self.opponent = OPPONENTS[enemy]
+        self.script = SCRIPTS[enemy]
         self.enemy_level = None
-        if roaming:
+        if self.roaming:
             player_level = session.player.level
             self.enemy_level = randint(max(1, player_level - 1), player_level + 2)
             levels_above_base = self.enemy_level - 1
@@ -116,7 +186,10 @@ class BattleScene(Scene):
         self.enemy_hp = self.opponent.hp
         self.on_clear = on_clear
         self.round = 1
-        self.phase = "command"
+        self.stage = 1
+        self.move_index = 0
+        self.attack = None
+        self.phase = "intro" if self.opponent.opening == "intro" else "command"
         self.selection = 0
         self.choice = 0
         self.elapsed = 0
@@ -128,61 +201,85 @@ class BattleScene(Scene):
         self.power_strike = False
         self.armor_break_until = 0
         self.burn_turns = 0
-        self.attack_name, self.pattern = ATTACKS[enemy][0]
-        self.chase_target = None
         gear = [item for slot in EQUIPMENT_SLOTS if (item := equipped_in(session, slot))]
         self.attack_bonus = sum(item.attack for item in gear) + self.ranks["blade_polish"]
         self.defense_bonus = sum(item.defense for item in gear)
         self.timing_window = self.good_timing + sum(item.timing for item in gear) + .015 * self.ranks["precision"]
-        self.heart_speed = 290 * math.prod(item.speed for item in gear) * (1 + .05 * self.ranks["light_step"])
+        self.speed_factor = math.prod(item.speed for item in gear) * (1 + .05 * self.ranks["light_step"])
         self.hit_radius = 22 * math.prod(item.hitbox for item in gear)
-        self.invulnerability_duration = .55 + sum(item.invulnerability for item in gear)
+        self.invulnerability_bonus = sum(item.invulnerability for item in gear)
         self.gold_percent = 100 + sum(item.gold_percent - 100 for item in gear)
         self.has_ward = any(item.ward for item in gear)
         self.ward_available = False
         self.ironwall = False
-        self.heart = pygame.Vector2(self.arena.center)
-        self.notice = f"{self.opponent.name}擋住了去路。"
-        if enemy == "king":
-            self.notice += "\n火光搖曳，他似乎還有話要說。"
+        self.goal = None
+        self.dragging = False
+        self.took_damage = False
+        self.last_hit = None
+        self.result = None
+        self.outcome = None
+        self.reward_text = ""
+        self.notice = ""
+        self.lines = self.script.opening
         self.background = battle_background(app.paint)
+        self.art = HazardArt(app.paint, app.reduced_motion)
+        self.field = None
         self.portrait_time = 0
-        self.portraits = self.load_portraits()
-        self.projectile_sprites = {}
+        self.portraits = {}
 
-    def load_portraits(self):
-        if self.enemy == "king":
-            return (self.app.paint.image("battle-king.png", "world"),)
-        name, count = PORTRAITS[self.enemy]
-        art = self.app.paint.image(name, "battle")
-        width, height = art.get_width() // count, art.get_height()
-        scale = min(520 / width, 330 / height)
-        size = round(width * scale), round(height * scale)
-        return tuple(pygame.transform.scale(art.subsurface((i * width, 0, width, height)), size)
-                     for i in range(count))
+    @property
+    def strong_zone(self):
+        """Half-width of the high-damage zone, including gear and talents."""
+        return STRONG_ZONE + self.timing_window - self.good_timing
+
+    @property
+    def heart_speed(self):
+        return self.attack.speed * self.speed_factor
+
+    @property
+    def dodge_duration(self):
+        return self.attack.duration
+
+    @property
+    def strikes_first(self):
+        return self.opponent.opening != "command"
 
     def enter(self):
-        if self.opponent.opens_with_attack:
-            self.round = 0
-            self.start_dodge("長槍兵搶先出手！用方向鍵躲開長槍。")
+        if self.opponent.opening == "attack":
+            self.start_dodge("長槍兵搶先出手！")
 
-    def start_dodge(self, message):
+    def moves(self):
+        return KING_SECOND_STAGE if self.stage == 2 else ATTACKS[self.enemy]
+
+    def start_dodge(self, message="", move=None):
+        """Begin an enemy turn. When the enemy opens, each of its attacks starts a new round."""
+        if self.strikes_first and self.attack is not None:
+            self.round += 1
+        moves = self.moves()
+        if move is None:
+            move = choice(moves) if self.enemy in RANDOM_MOVES else moves[self.move_index % len(moves)]
+        self.move_index += 1
+        self.attack = move(self.round)
         self.notice = message
         self.phase = "dodge"
         self.elapsed = 0
         self.invulnerable = 0
         self.ward_available = self.has_ward
-        self.heart.update(self.arena.center)
-        self.chase_target = None
-        attacks = ATTACKS[self.enemy]
-        index = self.round - (0 if self.opponent.opens_with_attack else 1)
-        if self.enemy == "king" and self.enemy_hp <= self.opponent.hp // 2:
-            index += 1
-        self.attack_name, self.pattern = attacks[index % len(attacks)]
+        self.took_damage = False
+        self.last_hit = None
+        self.goal = None
+        self.dragging = False
         if self.enemy == "ruins_scout":
             self.app.audio.play("spear")
 
+    def hurt_enemy(self, damage):
+        self.enemy_hp = max(0, self.enemy_hp - damage)
+        if self.enemy == "king" and self.stage == 1 and self.enemy_hp <= KING_SECOND_STAGE_HP:
+            self.stage = 2
+            self.move_index = 0
+
     def finish(self, result="defeated"):
+        """Settle the rewards and show the closing dialogue."""
         session = self.app.session
         player = session.player
         previous_exp = player.exp
@@ -195,47 +292,66 @@ class BattleScene(Scene):
         player.hp += hp_gain
         gold = min(MAX_GOLD - session.player.gold, self.opponent.reward * self.gold_percent // 100)
         session.player.gold += gold
-        if self.enemy in ROAMING_ENEMIES:
+        points = levels
+        if self.roaming:
             restart_cooldown(session)
         else:
             session.boss_results[self.enemy] = result
             session.player.skill_points += 1
+            points += 1
         self.app.dirty = True
+        rewards = [f"經驗 +{self.opponent.reward}", f"金幣 +{gold}"]
+        if levels:
+            rewards.append(f"升至等級 {player.level:02d}，HP 上限 +{hp_gain}")
+        if points:
+            rewards.append(f"天賦點 +{points}")
+        self.reward_text = "　".join(rewards)
+        self.outcome = result
+        self.lines = (self.script.victory if result == "defeated"
+                      else (f"{self.opponent.name}聽進了你的話。", "對手放下武器，讓開了去路。"))
+        self.phase = "win"
+        self.elapsed = 0
+
+    def close(self):
         self.app.stack.pop()
-        if self.enemy in ROAMING_ENEMIES:
-            outcome = "擊退" if result == "defeated" else "說服"
-            rewards = f"經驗、金幣各 +{gold}" if gold == self.opponent.reward else f"經驗 +{self.opponent.reward}，金幣 +{gold}"
-            self.app.toast(f"已{outcome}{self.opponent.name}。{rewards}。")
         if self.on_clear is not None:
             self.on_clear()
 
     def strike(self, timeout=False):
         player = self.app.session.player
         power = player.attack + self.attack_bonus + (RELIC_BONUS if self.app.session.flags.get("relic_obtained") else 0)
-        timing = abs(self.elapsed / self.aim_duration - .5)
-        critical = timing <= self.timing_window
-        damage = 0 if timeout else round(power * (1.5 if critical else .65))
-        if not timeout:
-            if critical:
-                damage += 2 * self.ranks["battle_instinct"] + self.ranks["arcane_lessons"]
+        offset = 1 if timeout else abs(power_position(self.elapsed) - .5)
+        # The prototype's 8 : 5 : 2 : 0 ladder, scaled so a perfect hit keeps its approved 1.5 times damage.
+        if offset <= self.strong_zone / 3:
+            label, ratio = "完美命中", 1.5
+        elif offset <= self.strong_zone:
+            label, ratio = "強力命中", 1.5 * 5 / 8
+        elif offset <= GRAZE_ZONE:
+            label, ratio = "擦中", 1.5 * 2 / 8
+        else:
+            label, ratio = "時機已過" if timeout else "攻擊落空", 0
+        damage = round(power * ratio)
+        critical = offset <= self.strong_zone
+        if critical:
+            damage += 2 * self.ranks["battle_instinct"] + self.ranks["arcane_lessons"]
+        if damage:
             if self.power_strike or self.round <= self.armor_break_until:
                 damage += 3 * self.ranks["armor_break"]
             if self.power_strike:
                 self.armor_break_until = self.round + 2
+        if not timeout:
             self.app.audio.play("heavy" if critical else "attack")
         self.power_strike = False
-        self.enemy_hp -= damage
-        if self.enemy_hp <= 0:
-            self.finish()
-        else:
-            message = f"命中，造成 {damage} 點傷害。" if damage else "沒能抓住攻擊時機。"
-            self.start_dodge(message + "  躲開反擊。")
+        self.hurt_enemy(damage)
+        self.result = label, damage, 0 if timeout else power_position(self.elapsed)
+        self.phase = "result"
+        self.elapsed = 0
 
     def select_command(self):
         self.choice = 0
         self.elapsed = 0
         self.phase = ("aim", "act", "item")[self.selection]
-        self.notice = ""
+        self.notice = "沒有可用的藥水。" if self.phase == "item" and not self.item_options() else ""
 
     def select_option(self):
         if self.phase == "skill":
@@ -246,7 +362,8 @@ class BattleScene(Scene):
             return
         action = self.action_options()[self.choice]
         if action == "觀察":
-            self.start_dodge(f"觀察{self.opponent.name}的動作。留意彈幕移動的方向。")
+            moves = "、".join(move.name for move in self.moves())
+            self.notice = "\n".join(self.script.observe).format(moves=moves)
         elif action == "交涉":
             self.persuasion += 1
             if self.opponent.can_spare and self.persuasion >= 2:
@@ -254,14 +371,11 @@ class BattleScene(Scene):
             else:
                 self.start_dodge(f"{self.opponent.name}仍守著去路。")
         elif action == "逃跑":
-            if self.opponent.can_spare:
-                if self.enemy in ROAMING_ENEMIES:
-                    restart_cooldown(self.app.session)
-                    self.app.dirty = True
-                self.app.stack.pop()
-                self.app.toast("已退出戰鬥。")
-            else:
-                self.notice = f"{self.opponent.name}封住了退路。"
+            if self.roaming:
+                restart_cooldown(self.app.session)
+                self.app.dirty = True
+            self.app.stack.pop()
+            self.app.toast("已退出戰鬥。")
         elif action == item_name(FLOWER):
             if not self.opponent.can_spare:
                 self.notice = "這名敵人不接受安撫。"
@@ -306,7 +420,7 @@ class BattleScene(Scene):
             self.start_dodge(f"不屈意志回復了 {amount} 點生命值。")
         else:
             damage = 5 * rank + 2 * self.ranks["arcane_lessons"]
-            self.enemy_hp -= damage
+            self.hurt_enemy(damage)
             self.app.audio.play("heavy")
             if self.enemy_hp <= 0:
                 self.finish()
@@ -339,38 +453,52 @@ class BattleScene(Scene):
 
     def back_to_commands(self):
         self.phase = "command"
-        self.notice = f"{self.opponent.name}擋住了去路。"
 
     def item_options(self):
         bag = self.app.session.inventory
-        return tuple(item for item in BATTLE_POTIONS if bag.get(item)) or (POTION,)
+        return tuple(item for item in BATTLE_POTIONS if bag.get(item))
 
     def action_options(self):
+        escape = ("逃跑",) if self.opponent.can_spare else ()
         flower = (item_name(FLOWER),) if self.app.session.inventory.get(FLOWER) else ()
-        return ("觀察", "交涉", "逃跑", *flower, "返回")
+        return ("觀察", "交涉", *escape, *flower, "返回")
+
+    def option_labels(self):
+        if self.phase == "act":
+            return self.action_options()
+        if self.phase == "skill":
+            return (*(f"{skill.name} × {self.skill_uses[skill.id]}" for skill in self.learned_talents()), "返回")
+        bag = self.app.session.inventory
+        return (*(f"{item_name(item)} × {bag[item]}" for item in self.item_options()), "返回")
 
     def option_buttons(self):
-        if self.phase == "act":
-            count = len(self.action_options())
-        elif self.phase == "skill":
-            count = len(self.learned_talents()) + 1
-        else:
-            count = len(self.item_options()) + 1
-        return tuple(pygame.Rect(211 + i * 302, 657, 274, 57) for i in range(count))
+        return tuple(pygame.Rect(211 + i * 302, 673, 274, 57) for i in range(len(self.option_labels())))
+
+    def arena(self):
+        """The dodge arena on the canvas."""
+        width, height = (round(side * self.attack.scale) for side in self.attack.size)
+        return pygame.Rect(960 - width // 2, 440 + (434 - height) // 2, width, height)
 
     def handle(self, event):
         inputs = self.app.input
         if inputs.pressed(event, "cancel") and self.phase in ("act", "item", "skill"):
             self.back_to_commands()
             return
-        if inputs.pressed(event, "menu") or inputs.pressed(event, "cancel"):
-            self.app.stack.push(PauseScene(self.app))
-            return
         click = event.type == pygame.MOUSEBUTTONDOWN and event.button == 1
         point = self.app.viewport.point(event.pos) if click else None
         confirm = inputs.pressed(event, "confirm")
+        if self.phase == "win":
+            if confirm or click or inputs.pressed(event, "cancel") or inputs.pressed(event, "attack"):
+                self.close()
+            return
+        if inputs.pressed(event, "menu") or inputs.pressed(event, "cancel"):
+            self.app.stack.push(PauseScene(self.app))
+            return
         direction = int(inputs.pressed(event, "right")) - int(inputs.pressed(event, "left"))
-        if self.phase == "command":
+        if self.phase == "intro":
+            if confirm or inputs.pressed(event, "attack") or (click and self.start_button.collidepoint(point)):
+                self.start_dodge()
+        elif self.phase == "command":
             if self.skill_uses and (inputs.pressed(event, "skill") or (click and self.skill_button.collidepoint(point))):
                 self.phase, self.choice = "skill", 0
                 self.notice = ""
@@ -398,165 +526,308 @@ class BattleScene(Scene):
                         break
             if confirm:
                 self.select_option()
-        elif self.phase == "aim" and (confirm or inputs.pressed(event, "attack")
-                                     or (click and self.dialogue_box.collidepoint(point))):
-            self.strike()
+        elif self.phase == "aim":
+            space = (event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE
+                     and not getattr(event, "repeat", False))
+            if self.elapsed >= self.aim_guard and (confirm or space or click or inputs.pressed(event, "attack")):
+                self.strike()
+        elif self.phase == "dodge":
+            self.handle_pointer(event, point)
 
-    def projectiles(self):
-        return (shot.position for shot in self.shots() if not shot.warning)
-
-    def shots(self):
-        target = self.heart if self.chase_target is None else self.chase_target
-        return (shot for shot in self.pattern(self.arena, self.elapsed, self.round, target)
-                if self.arena.collidepoint(shot.position))
+    def handle_pointer(self, event, point):
+        if point is not None:
+            if self.pause_button.collidepoint(point):
+                self.app.stack.push(PauseScene(self.app))
+                return
+            self.dragging = self.arena().collidepoint(point)
+        elif event.type == pygame.MOUSEMOTION and self.dragging:
+            if not event.buttons[0]:
+                self.dragging = False
+                return
+            point = self.app.viewport.point(event.pos)
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+            self.dragging = False
+        if self.dragging and point is not None:
+            self.goal = (pygame.Vector2(point) - self.arena().topleft) / self.attack.scale
 
     def update(self, dt):
         self.app.session.play_time += dt
         self.elapsed += dt
         self.portrait_time += dt
-        if self.phase == "aim" and self.elapsed >= self.aim_duration:
+        if self.phase == "aim" and self.elapsed >= AIM_SECONDS:
             self.strike(timeout=True)
+        elif self.phase == "result" and self.elapsed >= self.result_seconds:
+            if self.enemy_hp:
+                self.start_dodge()
+            else:
+                self.finish()
         elif self.phase == "dodge":
             self.update_dodge(dt)
 
     def update_dodge(self, dt):
-        if self.elapsed >= self.dodge_duration:
-            if self.burn_turns:
-                self.burn_turns -= 1
-                damage = 2 * self.ranks["spreading_fire"]
-                self.enemy_hp -= damage
-                if self.enemy_hp <= 0:
-                    self.finish()
-                    return
-                self.notice = f"餘火蔓延造成 {damage} 點灼燒傷害。"
-            else:
-                self.notice = "反擊結束。選擇下一步行動。"
-            self.phase = "command"
-            self.round += 1
-            return
         inputs = self.app.input
-        direction = pygame.Vector2(int(inputs.held("right")) - int(inputs.held("left")),
-                                   int(inputs.held("down")) - int(inputs.held("up")))
-        if direction.length_squared():
-            self.heart += direction.normalize() * (self.heart_speed * dt)
-            inner = self.arena.inflate(-32, -32)
-            self.heart.x = min(inner.right - 1, max(inner.left, self.heart.x))
-            self.heart.y = min(inner.bottom - 1, max(inner.top, self.heart.y))
-        if self.chase_target is None and self.elapsed >= 1.12:
-            self.chase_target = self.heart.copy()
-        self.invulnerable = max(0, self.invulnerable - dt)
-        if not self.invulnerable and any(self.heart.distance_squared_to(point) < self.hit_radius ** 2 for point in self.projectiles()):
-            if self.ward_available:
-                self.ward_available = False
-                self.invulnerable = self.invulnerability_duration
-                self.notice = "北國信物抵銷了本回合的第一次傷害。"
-                return
-            player = self.app.session.player
-            defense = player.defense + self.defense_bonus + (3 if self.ironwall else 0)
-            if player.hp <= player.max_hp * .3:
-                defense += self.ranks["survival_instinct"]
-            player.hp = max(0, player.hp - max(1, self.opponent.damage - defense))
-            self.app.audio.play("hurt")
-            self.app.dirty = True
-            self.invulnerable = self.invulnerability_duration
-            if player.hp == 0:
+        direction = (int(inputs.held("right")) - int(inputs.held("left")),
+                     int(inputs.held("down")) - int(inputs.held("up")))
+        if any(direction):
+            self.goal = None
+        # Short steps keep fast weapons from skipping past the heart after a slow frame.
+        while dt > 1e-9:
+            step = min(dt, 1 / 30)
+            dt -= step
+            self.attack.advance(step, direction, self.speed_factor, self.goal)
+            self.invulnerable = max(0, self.invulnerable - step)
+            if not self.invulnerable:
+                self.check_hit()
+            if self.app.session.player.hp == 0:
                 from scenes.death import DeathScene
                 self.app.stack.replace(DeathScene(self.app))
+                return
+            if self.attack.time >= self.attack.duration - 1e-6:
+                self.end_dodge()
+                return
+
+    def check_hit(self):
+        token = self.attack.hit(22 - self.hit_radius)
+        if not token:
+            return
+        self.attack.absorb(token)
+        self.invulnerable = self.attack.safe_time + self.invulnerability_bonus
+        if self.ward_available:
+            self.ward_available = False
+            self.last_hit = self.attack.heart.copy(), self.attack.time, "抵銷"
+            return
+        player = self.app.session.player
+        defense = player.defense + self.defense_bonus + (3 if self.ironwall else 0)
+        if player.hp <= player.max_hp * .3:
+            defense += self.ranks["survival_instinct"]
+        damage = max(1, self.opponent.damage - defense)
+        player.hp = max(0, player.hp - damage)
+        self.took_damage = True
+        self.last_hit = self.attack.heart.copy(), self.attack.time, f"−{damage}"
+        self.app.audio.play("hurt")
+        self.app.dirty = True
+
+    def end_dodge(self):
+        name = self.attack.name
+        opening = f"你撐過了「{name}」的攻擊。" if self.took_damage else f"你完美閃過了「{name}」。"
+        self.lines = opening, self.script.counter
+        if self.burn_turns:
+            self.burn_turns -= 1
+            damage = 2 * self.ranks["spreading_fire"]
+            self.hurt_enemy(damage)
+            if not self.enemy_hp:
+                self.finish()
+                return
+            self.lines = opening, f"餘火蔓延造成 {damage} 點灼燒傷害。"
+        self.phase = "command"
+        self.selection = 0
+        self.elapsed = 0
+        if not self.strikes_first:
+            self.round += 1
+
+    # Drawing --------------------------------------------------------------
+
+    @property
+    def compact(self):
+        return self.phase in ("dodge", "aim", "result")
+
+    def portrait(self):
+        """Return the enemy picture for the current phase, scaled once and then cached."""
+        height = 205 if self.compact else 328
+        if self.enemy == "king":
+            summoned = self.phase == "dodge" and isinstance(self.attack, KingShadows)
+            key = self.stage, height, summoned
+            if key not in self.portraits:
+                self.portraits[key] = king_portrait(self.app.paint, self.stage, height, summoned)
+            return self.portraits[key]
+        if self.enemy == "ruins_archer":
+            pose = "ready" if self.phase == "intro" else self.attack.portrait if self.phase == "dodge" else "idle"
+            name, count = f"archer-{pose}", 1
+        else:
+            name, count = PORTRAITS[self.enemy]
+        frame = 0 if self.app.reduced_motion else int(self.portrait_time / .125) % count
+        key = name, frame, height
+        if key not in self.portraits:
+            art = self.app.paint.image(f"{name}.png", "battle")
+            width = art.get_width() // count
+            art = art.subsurface((frame * width, 0, width, art.get_height()))
+            scale = min(520 / width, height / art.get_height())
+            resize = pygame.transform.scale if scale >= 1 else pygame.transform.smoothscale
+            self.portraits[key] = resize(art, (round(width * scale), round(art.get_height() * scale)))
+        return self.portraits[key]
+
+    def enemy_status(self):
+        if self.enemy == "captain":
+            return self.opponent.title
+        if self.phase == "win":
+            return "已擊敗" if self.outcome == "defeated" else "已退讓"
+        if self.phase == "dodge":
+            return "攻擊中"
+        if self.compact:
+            return "你的攻擊"
+        return self.script.recovering if self.attack is not None else "警戒中"
 
     def draw_enemy(self, canvas):
         p = self.app.paint
-        frame = 0 if self.app.reduced_motion else int(self.portrait_time / .125) % len(self.portraits)
-        portrait = self.portraits[frame]
-        bottom = 466 if self.enemy == "king" else 454
-        canvas.blit(portrait, portrait.get_rect(midbottom=(960, bottom)))
+        portrait = self.portrait()
+        if self.outcome == "defeated":
+            portrait = portrait.copy()
+            portrait.set_alpha(69)
+        canvas.blit(portrait, portrait.get_rect(midbottom=(960, 300 if self.compact else 430)))
         level = f" Lv.{self.enemy_level}" if self.enemy_level is not None else ""
-        p.center_text(canvas, f"{self.opponent.name}{level}  ·  {self.opponent.title}", 960, 479, 26)
-        pygame.draw.rect(canvas, "#382c28", (850, 518, 220, 7))
-        pygame.draw.rect(canvas, T.ERROR, (850, 518, round(220 * self.enemy_hp / self.opponent.hp), 7))
+        health = f"{self.script.label}{level} / HP {self.enemy_hp} / {self.opponent.hp}"
+        # The team asked for the spearman's name line to go while he attacks.
+        named = not (self.enemy == "ruins_scout" and self.phase == "dodge")
+        if self.phase == "dodge":
+            name_y, health_y = 310, 354 if named else 326
+        elif self.compact:
+            name_y, health_y = 344, 312
+        else:
+            name_y, health_y = 482, 446
+        p.center_text(canvas, health, 960, health_y, 21, T.GOLD, spacing=2)
+        if named:
+            name = p.text_image(self.opponent.name, 32, T.TEXT, True, 5)
+            status = p.text_image(self.enemy_status(), 20, SOFT, spacing=2)
+            width = name.get_width() + 18 + status.get_width()
+            x = 960 - width // 2
+            canvas.blit(name, (x, name_y))
+            canvas.blit(status, (x + name.get_width() + 18, name_y + 8))
+            for start in (x - 74, x + width + 18):
+                pygame.draw.line(canvas, RULE, (start, name_y + 20), (start + 56, name_y + 20))
 
-    def draw_status(self, canvas):
+    def draw_status(self, canvas, y=807):
         p = self.app.paint
         player = self.app.session.player
         name = p.ellipsize(player.name, 185, 29, pixel=True)
-        p.text(canvas, f"{name}  ·  等級 {player.level:02d}", (168, 808), 29, pixel=True)
+        p.text(canvas, f"{name}  ·  等級 {player.level:02d}", (168, y + 1), 29, pixel=True)
         if player.hp <= player.max_hp * .3:
-            status, color = "生命值偏低", T.ERROR
+            status, color = "生命告急", T.ERROR
         else:
             status, color = "狀態良好", SOFT
-        p.text(canvas, status, (510, 814), 20, color)
-        draw_health(p, canvas, player)
+        p.text(canvas, status, (510, y + 7), 20, color)
+        draw_health(p, canvas, player, y)
 
-    def draw_shot(self, canvas, shot):
-        x, y = map(round, shot.position)
-        if shot.warning:
-            pygame.draw.circle(canvas, T.GOLD, (x, y), 11, 2)
-        elif shot.art in PROJECTILE_ART:
-            angle = 0 if shot.art in ("hammer", "sword_upright") else round(shot.angle / 15) % 24 * 15
-            key = shot.art, angle
-            if key not in self.projectile_sprites:
-                name, base_angle, size = PROJECTILE_ART[shot.art]
-                source = self.app.paint.image(name, "battle")
-                sprite = pygame.transform.scale(pygame.transform.rotate(source, base_angle), size)
-                self.projectile_sprites[key] = pygame.transform.rotate(sprite, -angle)
-            sprite = self.projectile_sprites[key]
-            canvas.blit(sprite, sprite.get_rect(center=(x, y)))
-        elif shot.art == "wave":
-            color = "#f2ad61" if self.enemy == "royal_hammer" else "#c8cfeb"
-            ends = pygame.Vector2(16, 0).rotate(shot.angle + 90)
-            pygame.draw.line(canvas, color, shot.position - ends, shot.position + ends, 5)
-            pygame.draw.circle(canvas, T.TEXT, (x, y), 3)
-        elif shot.art == "cross":
-            color = "#e6c680" if self.enemy == "trial_guardian" else "#f57e55"
-            pygame.draw.line(canvas, color, (x - 9, y), (x + 9, y), 4)
-            pygame.draw.line(canvas, color, (x, y - 9), (x, y + 9), 4)
-        elif shot.art == "stone":
-            points = ((x - 9, y - 5), (x + 2, y - 10), (x + 10, y - 2), (x + 6, y + 8), (x - 6, y + 7))
-            pygame.draw.polygon(canvas, "#aaa093", points)
-            pygame.draw.polygon(canvas, "#5f514a", points, 2)
-        else:
-            pygame.draw.polygon(canvas, "#ee7340", ((x, y - 11), (x + 8, y + 4), (x, y + 9), (x - 8, y + 4)))
-            pygame.draw.circle(canvas, "#f9d184", (x, y + 2), 3)
-
-    def draw_phase(self, canvas):
+    def draw_attack(self, canvas):
         p = self.app.paint
-        p.panel(canvas, self.dialogue_box, T.TEXT, "#141112")
-        pygame.draw.rect(canvas, RULE, self.dialogue_box.inflate(-12, -12), 1)
-        if self.phase == "aim":
-            aim_text = "破甲重擊　游標進入金色區域時按 Enter" if self.power_strike else "游標進入金色區域時按 Enter／攻擊鍵"
-            p.center_text(canvas, aim_text, 960, 594, 28)
-            p.panel(canvas, self.aim_bar, RULE, "#2b2220")
-            width = round(self.aim_bar.w * 2 * self.timing_window)
-            pygame.draw.rect(canvas, T.GOLD, self.aim_bar.inflate(width - self.aim_bar.w, -4))
-            x = self.aim_bar.x + round(self.aim_bar.w * self.elapsed / self.aim_duration)
-            pygame.draw.rect(canvas, T.TEXT, (x - 3, self.aim_bar.y - 7, 6, 50))
-        elif self.phase == "dodge":
-            p.wrap(canvas, self.notice, (208, 583), 372, 24)
-            p.panel(canvas, self.arena, T.TEXT, T.BG)
-            p.text(canvas, self.attack_name, (1340, 593), 24, T.GOLD)
-            p.text(canvas, "方向鍵／移動鍵躲避", (1340, 640), 21, T.TEXT)
-            p.text(canvas, f"剩餘 {max(0, self.dodge_duration - self.elapsed):.1f} 秒", (1340, 686), 23, T.MUTED)
-            clip = canvas.get_clip()
-            canvas.set_clip(clip.clip(self.arena.inflate(-4, -4)))
-            for shot in self.shots():
-                self.draw_shot(canvas, shot)
-            canvas.set_clip(clip)
-            if self.invulnerable == 0 or self.app.reduced_motion or int(self.invulnerable * 24) % 2 == 0:
-                draw_heart(canvas, self.heart)
-        elif self.phase in ("act", "item", "skill"):
-            if self.phase == "act":
-                labels = self.action_options()
-            elif self.phase == "skill":
-                labels = [f"{skill.name} × {self.skill_uses[skill.id]}" for skill in self.learned_talents()] + ["返回"]
-            else:
-                bag = self.app.session.inventory
-                labels = [f"{item_name(item)} × {bag.get(item, 0)}" for item in self.item_options()] + ["返回"]
-            p.text(canvas, self.notice or "選擇你的行動。", (211, 587), 30)
-            for i, (rect, label) in enumerate(zip(self.option_buttons(), labels)):
-                p.button(canvas, rect, label, i == self.choice, size=26)
+        attack, arena = self.attack, self.arena()
+        captain = isinstance(attack, CaptainAttack)
+        heading_y = arena.top - 39
+        if captain:
+            panel = pygame.Rect(280, 392, 1360, 508)
+            p.panel(canvas, panel, T.TEXT, "#141112")
+            pygame.draw.rect(canvas, RULE, panel.inflate(-12, -12), 1)
+            heading_y = 408
+            p.text(canvas, attack.name, (arena.x, heading_y), 26, T.GOLD, pixel=True)
+            p.right_text(canvas, f"{attack.count} / {attack.total}", arena.right, heading_y + 3, 21)
+            p.text(canvas, attack.cue, (arena.x, 862), 20, SOFT)
         else:
-            p.text(canvas, "＊", (207, 580), 42, T.GOLD)
-            p.wrap(canvas, self.notice, (275, 590), 1375, 34)
-            p.right_text(canvas, "選擇你的行動", 1700, 714, 22)
+            title = p.text(canvas, f"本回合：{attack.name}", (arena.x - 5, heading_y), 22, T.GOLD, weight="medium")
+            cue = attack.cue + ("　橫移斧風：穿過缺口" if getattr(attack, "has_sweeps", False) else "")
+            p.text(canvas, cue, (title.right + 16, heading_y + 3), 19, SOFT)
+        if self.field is None or self.field.get_size() != arena.size:
+            self.field = pygame.Surface(arena.size).convert()
+        field = self.field
+        self.art.draw(attack, field)
+        since_hit = attack.time - self.last_hit[1] if self.last_hit else 9
+        color = tint("#ff5a5f", .55) if self.invulnerable else "#ff5a5f"
+        draw_heart(field, attack.heart * attack.scale, 1.25 if attack.scale > 1 else 1, color)
+        if self.last_hit:
+            spot = self.last_hit[0] * attack.scale
+            self.art.impact(field, spot, since_hit, "#ffb09a", .8)
+            if since_hit < .8:
+                rise = 0 if self.app.reduced_motion else since_hit * 34
+                y = max(4, spot.y - 58 - rise)
+                p.center_text(field, self.last_hit[2], min(arena.w - 40, max(40, spot.x)), y, 28, "#ffb09a", True)
+        remaining = max(0, attack.duration - attack.time)
+        clock = p.text_image(f"{remaining:.1f}s", 20, T.TEXT)
+        spot = clock.get_rect(topright=(arena.w - 10, 8))
+        field.fill("#110f12", spot.inflate(12, 4))
+        field.blit(clock, spot)
+        self.draw_ready(field)
+        canvas.blit(field, arena)
+        frame = arena.inflate(10, 10)
+        pygame.draw.rect(canvas, "#ff8a80" if since_hit < .2 else T.TEXT, frame, 2)
+        pygame.draw.rect(canvas, RULE, arena.inflate(2, 2), 1)
+        pygame.draw.rect(canvas, T.GOLD, (arena.x, arena.bottom + 1, round(arena.w * remaining / attack.duration), 2))
+
+    def draw_ready(self, field):
+        """Announce the move, and anything the player's last action did, over the arena."""
+        p = self.app.paint
+        lines = []
+        if self.attack.time < self.attack.prep:
+            lines.append(("準備閃避", 26, True, T.GOLD))
+        if self.notice and self.attack.time < 1.4:
+            lines.append((self.notice, 21, False, T.TEXT))
+        y = round(field.get_height() * .3)
+        for value, size, pixel, color in lines:
+            label = p.text_image(value, size, color, pixel, 4 if pixel else 0)
+            rect = label.get_rect(midtop=(field.get_width() // 2, y))
+            field.fill("#141112", rect.inflate(24, 8))
+            field.blit(label, rect)
+            y = rect.bottom + 12
+
+    def draw_power(self, canvas):
+        p = self.app.paint
+        box = self.power_box
+        p.panel(canvas, box, T.TEXT, "#141112")
+        x = self.power_bar.x
+        p.text(canvas, "破甲重擊" if self.power_strike else "力量條", (x, box.y + 18), 26, T.GOLD, pixel=True, spacing=3)
+        p.text(canvas, "指針經過中央金色區時出手。越接近正中央，傷害越高。", (x, box.y + 53), 19, SOFT)
+        position = self.result[2] if self.phase == "result" else power_position(self.elapsed)
+        draw_power_bar(canvas, self.power_bar, position, self.strong_zone)
+        text = "抓準時機出手" if self.phase == "aim" else f"{self.result[0]} · {self.result[1]} 傷害"
+        p.text(canvas, text, (x, self.strike_button.y + 9), 23, T.GOLD)
+        button = self.strike_button
+        p.panel(canvas, button, T.GOLD, SELECTED)
+        p.text(canvas, "出手", (button.x + 18, button.y + 10), 21, T.GOLD)
+        p.right_text(canvas, "Enter / 空白鍵", button.right - 16, button.y + 14, 17, SOFT)
+
+    def draw_dialogue(self, canvas):
+        p = self.app.paint
+        box = self.dialogue_box
+        p.panel(canvas, box, T.TEXT, "#141112")
+        pygame.draw.rect(canvas, RULE, box.inflate(-12, -12), 1)
+        if self.phase in ("act", "item", "skill"):
+            p.wrap(canvas, self.notice or "選擇你的行動。", (211, 574), 1490, 27)
+            for i, (rect, label) in enumerate(zip(self.option_buttons(), self.option_labels())):
+                p.button(canvas, rect, label, i == self.choice, size=26)
+            return
+        p.text(canvas, "＊", (207, 576), 42, T.GOLD)
+        for i, line in enumerate(self.lines):
+            p.text(canvas, line, (275, 580 + i * 58), 34, pixel=True, spacing=1)
+        if self.phase == "win":
+            p.text(canvas, self.reward_text, (275, 706), 24, T.GOLD)
+            return
+        tag = ("方向鍵 / WASD / 觸控拖曳" if self.phase == "intro"
+               else "把握反擊時機" if self.attack is not None else "選擇你的行動")
+        p.right_text(canvas, tag, 1706, 718, 20, SOFT)
+
+    def draw_commands(self, canvas):
+        p = self.app.paint
+        if self.phase in ("intro", "win"):
+            rect = self.start_button
+            p.panel(canvas, rect, T.GOLD, SELECTED)
+            pygame.draw.rect(canvas, T.GOLD, rect.inflate(-10, -10), 1)
+            x, y = rect.x + 24, rect.centery
+            pygame.draw.polygon(canvas, T.GOLD, ((x, y - 9), (x + 14, y), (x, y + 9)))
+            label, description = ("START", "開始戰鬥") if self.phase == "intro" else ("NEXT", "繼續前進")
+            p.text(canvas, label, (rect.x + 56, rect.y + 24), 48, T.GOLD, pixel=True)
+            p.right_text(canvas, description, rect.right - 28, rect.y + 38, 22, T.GOLD)
+            return
+        for i, (rect, (label, description, icon)) in enumerate(zip(self.commands, self.labels)):
+            selected = i == self.selection
+            p.panel(canvas, rect, T.GOLD if selected else RULE, SELECTED if selected else "#191410")
+            p.icon(canvas, icon, (rect.x + 37, rect.y + 31))
+            if selected:
+                x, y = rect.x + 17, rect.centery
+                pygame.draw.polygon(canvas, T.GOLD, ((x, y - 7), (x + 11, y), (x, y + 7)))
+            p.text(canvas, label, (rect.x + 120, rect.y + 23), 40, T.GOLD if selected else T.TEXT, pixel=True)
+            if i == 0 and self.attack is not None:
+                description = "反擊"
+            p.right_text(canvas, description, rect.right - 32, rect.y + 38, 22, T.MUTED)
+        if self.skill_uses and self.phase == "command":
+            key = self.app.settings.keys["skill"].upper()
+            p.button(canvas, self.skill_button, f"{key} 戰鬥天賦", size=20)
 
     def render(self, canvas):
         p = self.app.paint
@@ -565,22 +836,27 @@ class BattleScene(Scene):
         p.text(canvas, "制衡老王", (200, 48), 30, pixel=True)
         pygame.draw.line(canvas, RULE, (358, 71), (422, 71))
         p.text(canvas, map_name(self.app.session), (442, 53), 23, T.MUTED)
-        turn = f"第 {self.round:02d} 回合" if self.round else "敵方先攻"
-        p.right_text(canvas, turn, 1752, 53, 24)
+        p.right_text(canvas, "戰鬥結束" if self.phase == "win" else f"第 {self.round:02d} 回合", 1752, 53, 24)
         self.draw_enemy(canvas)
-        self.draw_phase(canvas)
-        self.draw_status(canvas)
-        for i, (rect, (label, description, icon)) in enumerate(zip(self.commands, self.labels)):
-            selected = i == self.selection and self.phase == "command"
-            p.panel(canvas, rect, T.GOLD if selected else RULE, SELECTED if selected else "#191410")
-            p.icon(canvas, icon, (rect.x + 37, rect.y + 31))
-            if selected:
-                x, y = rect.x + 17, rect.centery
-                pygame.draw.polygon(canvas, T.GOLD, ((x, y - 7), (x + 11, y), (x, y + 7)))
-            p.text(canvas, label, (rect.x + 120, rect.y + 23), 40, T.GOLD if selected else T.TEXT, pixel=True)
-            p.right_text(canvas, description, rect.right - 32, rect.y + 38, 22, T.MUTED)
-        p.text(canvas, "← → 選擇    Enter 確認    Esc 返回／暫停", (168, 1010), 21, T.MUTED)
-        if self.skill_uses and self.phase == "command":
-            key = self.app.settings.keys["skill"].upper()
-            p.button(canvas, self.skill_button, f"{key} 戰鬥天賦", size=20)
-        p.right_text(canvas, "敵方回合" if self.phase == "dodge" else "你的回合", 1752, 1010, 21, T.GOLD)
+        if self.phase == "dodge":
+            self.draw_attack(canvas)
+            pygame.draw.line(canvas, RULE, (168, 912), (1752, 912))
+            self.draw_status(canvas, 938)
+            p.text(canvas, "方向鍵 / WASD / 觸控拖曳", (168, 1006), 20, T.MUTED)
+            p.right_text(canvas, "暫停戰鬥  Esc", 1752, 1006, 20, T.GOLD)
+        elif self.compact:
+            self.draw_power(canvas)
+            pygame.draw.line(canvas, RULE, (168, 662), (1752, 662))
+            self.draw_status(canvas, 698)
+            p.right_text(canvas, "Esc 暫停", 1752, 764, 20, T.MUTED)
+        else:
+            self.draw_dialogue(canvas)
+            self.draw_status(canvas)
+            self.draw_commands(canvas)
+            hint, turn = {
+                "intro": ("Enter 開始戰鬥    Esc 暫停", "準備就緒"),
+                "win": ("Enter 繼續", "戰鬥勝利" if self.outcome == "defeated" else "和平落幕"),
+                "command": ("← → 選擇    Enter 確認    Esc 暫停", "你的回合"),
+            }.get(self.phase, ("← → 選擇    Enter 確認    Esc 返回", "你的回合"))
+            p.text(canvas, hint, (168, 1010), 21, T.MUTED)
+            p.right_text(canvas, turn, 1752, 1010, 21, T.GOLD)
