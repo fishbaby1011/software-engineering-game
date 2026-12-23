@@ -237,7 +237,8 @@ class InventoryScene(Scene):
         pygame.draw.line(canvas, T.LINE, (200, 774), (1136, 774))
         p.icon(canvas, "bag-imgCoins.svg", (200, 812))
         p.text(canvas, "持有金幣", (244, 792), 16, SOFT)
-        p.text(canvas, f"{player.gold:,}", (244, 818), 30, T.GOLD, pixel=True)
+        gold = "∞" if self.app.dev.on("free_shopping") else f"{player.gold:,}"
+        p.text(canvas, gold, (244, 818), 30, T.GOLD, pixel=True)
         p.icon(canvas, "bag-imgGem.svg", (618, 812))
         p.text(canvas, "餘燼碎片", (662, 792), 16, SOFT)
         p.text(canvas, str(bag.get("ember_shard", 0)), (662, 818), 30, pixel=True)

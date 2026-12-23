@@ -125,6 +125,8 @@ def main():
             print(checks[-1], flush=True)
 
             click(300, 490)
+            scene("prologue")
+            press("Escape")
             scene("world")
             press("Enter")  # start dialogue
             page.wait_for_timeout(250)

@@ -11,6 +11,7 @@ from adapters.storage import create_storage
 from domain.session import GameSession
 from services.saves import SaveService, SettingsService
 from services.content import ContentRepository
+from systems.dev import DevMode, requested
 from systems.world import World
 from ui.painter import Painter, Viewport, SIZE
 from ui import theme as T
@@ -50,7 +51,10 @@ class App:
         storage = create_storage(os.environ.get("KR_SAVE_DIR", str(self.root.parent / ".local-data")))
         self.settings_service = SettingsService(storage)
         self.settings, notice = self.settings_service.load()
-        self.saves = SaveService(storage)
+        self.dev = DevMode(requested(self.browser))
+        self.official_saves = SaveService(storage)
+        # Developer mode keeps its own slots, so testing never overwrites real progress.
+        self.saves = SaveService(storage, "kr.dev.save") if self.dev.enabled else self.official_saves
         self.input = Input(self.settings)
         web_audio = getattr(self.browser, "krAudio", None)
         self.audio = Audio(self.settings, self.paint.assets, web_audio)
@@ -168,6 +172,7 @@ class App:
             if self.browser is not None and event.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN):
                 self.audio.enable()
             self.input.feed(event)
+        from scenes.dev import handle_shortcut
         current = self.stack.top
         for event in events:
             if event.type == pygame.QUIT:
@@ -177,12 +182,15 @@ class App:
                 if self.stack.top.name in ("world", "battle"):
                     from scenes.common import PauseScene
                     self.stack.push(PauseScene(self, focus_lost=True))
-            elif self.stack.top is current:
+            elif self.stack.top is current and not handle_shortcut(self, event):
                 self.stack.top.handle(event)
 
     def render(self):
         canvas = self.viewport.canvas
         self.stack.render(canvas)
+        if self.dev.enabled:
+            from scenes.dev import draw_badge
+            draw_badge(self, canvas)
         if self.toast_time > 0 and self.toast_message:
             self.paint.panel(canvas, (460, 18, 1290, 60), T.ERROR if self.toast_error else T.GOLD)
             self.paint.text(canvas, self.toast_message, (480, 25), 26, T.ERROR if self.toast_error else T.TEXT)

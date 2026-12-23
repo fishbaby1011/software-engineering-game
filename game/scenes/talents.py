@@ -1,9 +1,7 @@
-from collections import Counter
-
 import pygame
 
 from core.scenes import Scene
-from domain.talents import BRANCHES
+from domain.talents import BRANCHES, talent_rank
 from ui import theme as T
 from ui.journey import RULE, SELECTED, SOFT
 
@@ -42,12 +40,17 @@ class TalentScene(Scene):
         self.branch = 0
         self.node = 0
         self.icons = {}
-        self.ranks = Counter(app.session.skills)
+
+    @property
+    def free(self):
+        return self.app.dev.on("free_talents")
 
     def rank(self, talent):
-        return min(self.ranks[talent.id], talent.limit)
+        return talent_rank(self.app.session, talent.id)
 
     def missing(self, branch, node):
+        if self.free:
+            return []
         talents = BRANCHES[branch][2]
         return [talents[i] for i in PREREQUISITES[node] if self.rank(talents[i]) < talents[i].limit]
 
@@ -56,12 +59,12 @@ class TalentScene(Scene):
         talent = BRANCHES[self.branch][2][self.node]
         if self.rank(talent) == talent.limit or self.missing(self.branch, self.node):
             self.app.toast("此天賦目前無法升級。", error=True)
-        elif player.skill_points <= 0 or len(self.app.session.skills) >= 100:
+        elif (player.skill_points <= 0 and not self.free) or len(self.app.session.skills) >= 100:
             self.app.toast("沒有可用的天賦點。", error=True)
         else:
-            player.skill_points -= 1
+            if not self.free:
+                player.skill_points -= 1
             self.app.session.skills.append(talent.id)
-            self.ranks[talent.id] += 1
             self.app.dirty = True
             self.app.toast(f"已升級 {talent.name}。")
 
@@ -155,7 +158,7 @@ class TalentScene(Scene):
         invested = sum(self.rank(talent) for _, _, talents in BRANCHES for talent in talents)
         p.right_text(canvas, f"已投入 {invested} / {invested + points} 點", 1458, 183, 22)
         p.panel(canvas, (1500, 168, 252, 52), T.GOLD, SELECTED)
-        p.text(canvas, f"可用天賦點  {points:02d}", (1524, 176), 26, T.GOLD)
+        p.text(canvas, "可用天賦點  ∞" if self.free else f"可用天賦點  {points:02d}", (1524, 176), 26, T.GOLD)
         p.panel(canvas, (168, 244, 1064, 676), T.BORDER, self.panel)
         pygame.draw.rect(canvas, T.LINE, (173, 249, 1052, 664), 1)
         for x in (523, 875):
@@ -185,9 +188,9 @@ class TalentScene(Scene):
             p.wrap(canvas, "前置天賦需滿級：" + "、".join(node.name for node in missing), (1296, 755), 424, 19, SOFT)
         else:
             p.text(canvas, "前置天賦已達成", (1296, 782), 19, SOFT)
-        available = not missing and level < talent.limit and points > 0
+        available = not missing and level < talent.limit and (self.free or points > 0)
         p.button(canvas, self.upgrade_rect, "升級天賦", available, available, size=24)
-        p.right_text(canvas, "消耗 1 點", 1688, 839, 22, T.GOLD if available else SOFT)
+        p.right_text(canvas, "免點數" if self.free else "消耗 1 點", 1688, 839, 22, T.GOLD if available else SOFT)
         pygame.draw.line(canvas, RULE, (168, 950), (1752, 950))
         p.text(canvas, "↑ ↓ ← → 選擇天賦    Enter 升級    Tab 切換分支", (168, 970), 20, T.MUTED)
         p.text(canvas, "金色：目前選取  ／  暗色：尚未解鎖", (168, 1007), 16, SOFT)

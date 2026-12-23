@@ -36,6 +36,10 @@ class ShopScene(Scene):
         self.portrait = pygame.transform.scale_by(portrait, 2)
 
     @property
+    def free(self):
+        return self.app.dev.on("free_shopping")
+
+    @property
     def offers(self):
         return tuple(offer for offer in self.goods
                      if (self.buying or self.session.inventory.get(offer.item))
@@ -61,7 +65,11 @@ class ShopScene(Scene):
         offer = self.selected
         if offer is not None:
             owned = self.session.inventory.get(offer.item, 0)
-            limit = min(MAX_STACK - owned, self.session.player.gold // offer.buy) if self.buying else owned
+            limit = owned
+            if self.buying:
+                limit = MAX_STACK - owned
+                if not self.free:
+                    limit = min(limit, self.session.player.gold // offer.buy)
             self.quantity = max(1, min(limit, self.quantity + delta))
             self.notice = ""
 
@@ -70,7 +78,7 @@ class ShopScene(Scene):
         if offer is None:
             return
         quantity, buying = self.quantity, self.buying
-        issue = trade_issue(self.session, offer, quantity, buying)
+        issue = trade_issue(self.session, offer, quantity, buying, self.free)
         if issue:
             self.notice = issue
             return
@@ -80,7 +88,7 @@ class ShopScene(Scene):
 
         def complete():
             try:
-                trade(self.session, offer, quantity, buying)
+                trade(self.session, offer, quantity, buying, self.free)
             except ValueError as error:
                 self.notice = str(error)
                 return
@@ -153,9 +161,9 @@ class ShopScene(Scene):
 
     def render(self, canvas):
         p = self.app.paint
-        gold = self.session.player.gold
+        gold = "∞" if self.free else f"{self.session.player.gold:,}"
         story_header(p, canvas, self.title, "商店  SHOP", "選擇商品、數量，再確認買賣。")
-        p.right_text(canvas, f"持有金幣  {gold:,}", 1752, 218, 28, T.GOLD)
+        p.right_text(canvas, f"持有金幣  {gold}", 1752, 218, 28, T.GOLD)
         p.panel(canvas, (168, 282, 930, 590), RULE)
         p.panel(canvas, (1124, 282, 628, 590), RULE)
         p.button(canvas, self.tabs[0], "買入", focused=self.buying, size=27)
@@ -205,7 +213,7 @@ class ShopScene(Scene):
         total = self.quantity * (offer.buy if self.buying else offer.sell)
         p.text(canvas, "合計", (1160, 701), 23, SOFT)
         p.right_text(canvas, f"{total:,} 金幣", 1712, 698, 32, T.GOLD)
-        issue = trade_issue(self.session, offer, self.quantity, self.buying)
+        issue = trade_issue(self.session, offer, self.quantity, self.buying, self.free)
         p.button(canvas, self.confirm, "確認購買" if self.buying else "確認出售",
                  focused=not issue, enabled=not issue, size=27)
         return issue

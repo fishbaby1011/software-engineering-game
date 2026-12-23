@@ -317,6 +317,27 @@ class BattleScene(Scene):
         if self.on_clear is not None:
             self.on_clear()
 
+    def leave(self):
+        """Return to the map without a result."""
+        if self.roaming:
+            restart_cooldown(self.app.session)
+            self.app.dirty = True
+        self.app.stack.pop()
+        self.app.toast("已退出戰鬥。")
+
+    def skip(self):
+        """Developer key: leave any fight. A settled fight closes normally."""
+        if self.phase == "win":
+            self.close()
+        else:
+            self.leave()
+
+    def win_now(self):
+        """Developer key: settle the fight as a victory."""
+        if self.phase != "win":
+            self.enemy_hp = 0
+            self.finish()
+
     def strike(self, timeout=False):
         player = self.app.session.player
         power = player.attack + self.attack_bonus + (RELIC_BONUS if self.app.session.flags.get("relic_obtained") else 0)
@@ -371,11 +392,7 @@ class BattleScene(Scene):
             else:
                 self.start_dodge(f"{self.opponent.name}仍守著去路。")
         elif action == "逃跑":
-            if self.roaming:
-                restart_cooldown(self.app.session)
-                self.app.dirty = True
-            self.app.stack.pop()
-            self.app.toast("已退出戰鬥。")
+            self.leave()
         elif action == item_name(FLOWER):
             if not self.opponent.can_spare:
                 self.notice = "這名敵人不接受安撫。"
@@ -606,6 +623,8 @@ class BattleScene(Scene):
         self.last_hit = self.attack.heart.copy(), self.attack.time, f"−{damage}"
         self.app.audio.play("hurt")
         self.app.dirty = True
+        if self.app.dev.on("invincible"):
+            player.hp = player.max_hp
 
     def end_dodge(self):
         name = self.attack.name

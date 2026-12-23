@@ -1,6 +1,7 @@
 from pathlib import Path
 import math
 import pygame
+import pytest
 from core.app import App
 from domain.session import GameSession
 from scenes.battle import BattleScene
@@ -102,6 +103,8 @@ def test_world_dialogue_pause_and_reload(monkeypatch, tmp_path):
     monkeypatch.setattr("systems.encounters.random", lambda: 1.0)
     app = make_app(monkeypatch, tmp_path)
     key(app, pygame.K_RETURN)
+    assert app.stack.top.name == "prologue"
+    key(app, pygame.K_ESCAPE)
     assert app.stack.top.name == "world"
     world = app.stack.top
     key(app, pygame.K_RETURN)
@@ -264,3 +267,42 @@ def test_boundaries_and_focus_loss_stop_world(monkeypatch, tmp_path):
     position = list(app.session.position)
     app.update(10)
     assert app.session.position == position
+
+
+@pytest.mark.parametrize("reduced", [True, False])
+def test_prologue_plays_through_and_starts_one_new_game(monkeypatch, tmp_path, reduced):
+    app = make_app(monkeypatch, tmp_path)
+    app.reduced_motion = reduced
+    key(app, pygame.K_RETURN)
+    prologue = app.stack.top
+    assert prologue.name == "prologue" and app.session is None
+    seen, seconds = set(), 0
+    while app.stack.top is prologue:
+        seen.add(prologue.index)
+        app.render()
+        app.update(.25)
+        seconds += .25
+    assert seen == {0, 1, 2} and seconds == sum(duration for duration, _ in prologue.passages)
+    assert [scene.name for scene in app.stack.scenes] == ["world"]
+    assert app.session.map_id == "fortress_start" and not app.session.flags
+
+
+def test_prologue_can_be_advanced_or_skipped(monkeypatch, tmp_path):
+    app = make_app(monkeypatch, tmp_path)
+    monkeypatch.setattr(app.viewport, "point", lambda pos: pos)
+
+    def click(pos):
+        app.handle_events([pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=pos, button=1)])
+    key(app, pygame.K_RETURN)
+    prologue = app.stack.top
+    key(app, pygame.K_RETURN)
+    assert prologue.index == 1 and prologue.elapsed == 0
+    click((900, 500))
+    assert prologue.index == 2
+    key(app, pygame.K_RETURN)
+    assert app.stack.top.name == "world"
+    app.dirty = False
+    app.return_to_menu()
+    key(app, pygame.K_RETURN)
+    click(app.stack.top.skip_rect.center)
+    assert app.stack.top.name == "world"

@@ -377,7 +377,7 @@ class WorldScene(Scene):
                 self.begin_travel(gate)
                 return
             self.play_footstep(previous_walk)
-        if encounter_ready(session, dt, distance):
+        if not self.app.dev.on("no_encounters") and encounter_ready(session, dt, distance):
             from scenes.battle import BattleScene
             self.app.stack.push(BattleScene(self.app, choice(ROAMING_ENEMY_POOLS[session.map_id])))
 
@@ -460,7 +460,8 @@ class WorldScene(Scene):
         p.text(canvas, "狀態良好" if ratio > .3 else "生命值偏低", (338, 1016), 18,
                "#a7b78c" if ratio > .3 else T.ERROR)
         p.text(canvas, "金幣  GOLD", (988, 917), 20, T.MUTED)
-        p.text(canvas, f"{player.gold:,}", (988, 957), 52, T.GOLD, pixel=True)
+        gold = "∞" if self.app.dev.on("free_shopping") else f"{player.gold:,}"
+        p.text(canvas, gold, (988, 957), 52, T.GOLD, pixel=True)
         p.text(canvas, "經驗  EXP", (1410, 917), 20, T.MUTED)
         p.text(canvas, f"{player.exp:06d}", (1410, 957), 52, pixel=True)
 

@@ -6,14 +6,14 @@ from adapters.storage import StorageError
 
 
 class SaveService:
-    def __init__(self, storage):
+    def __init__(self, storage, prefix="kr.save"):
         self.storage = storage
+        self.prefix = prefix
 
-    @staticmethod
-    def key(slot):
+    def key(self, slot):
         if type(slot) is not int or not 1 <= slot <= 3:
             raise ValueError("請選擇第 1 至第 3 個存檔欄位。")
-        return f"kr.save.{slot}"
+        return f"{self.prefix}.{slot}"
 
     def save(self, slot, session):
         payload = session.to_dict()
