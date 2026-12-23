@@ -1,0 +1,78 @@
+{
+  "type": "map",
+  "orientation": "orthogonal",
+  "width": 44,
+  "height": 24,
+  "tilewidth": 32,
+  "tileheight": 32,
+  "properties": [
+    {
+      "name": "art",
+      "value": "fortress_start",
+      "type": "string"
+    },
+    {
+      "name": "region",
+      "value": "北方要塞",
+      "type": "string"
+    },
+    {
+      "name": "title",
+      "value": "初始區域",
+      "type": "string"
+    },
+    {
+      "name": "objective",
+      "value": "沿南側城門前往冒險區域",
+      "type": "string"
+    },
+    {
+      "name": "recoverySpawn",
+      "value": "start",
+      "type": "string"
+    }
+  ],
+  "layers": [
+    {
+      "name": "Walkable",
+      "type": "objectgroup",
+      "objects": [
+        {"name": "木柵內地面", "x": 38, "y": 176, "polygon": [{"x": 0, "y": 262}, {"x": 84, "y": 128}, {"x": 150, "y": 72}, {"x": 240, "y": 0}, {"x": 416, "y": 0}, {"x": 484, "y": 70}, {"x": 1098, "y": 70}, {"x": 1178, "y": 102}, {"x": 1334, "y": 244}, {"x": 1336, "y": 330}, {"x": 1202, "y": 420}, {"x": 1186, "y": 438}, {"x": 120, "y": 438}, {"x": 62, "y": 372}, {"x": 0, "y": 334}]},
+        {"name": "南側城門", "x": 644, "y": 606, "width": 128, "height": 130}
+      ]
+    },
+    {
+      "name": "Collision",
+      "type": "objectgroup",
+      "objects": [
+        {"name": "西北守望塔", "x": 180, "y": 44, "polygon": [{"x": 0, "y": 0}, {"x": 92, "y": 14}, {"x": 98, "y": 126}, {"x": 80, "y": 154}, {"x": 28, "y": 168}, {"x": 10, "y": 148}]},
+        {"name": "東北守望塔", "x": 1132, "y": 78, "polygon": [{"x": 0, "y": 0}, {"x": 86, "y": 0}, {"x": 98, "y": 178}, {"x": 68, "y": 202}, {"x": 4, "y": 168}]},
+        {"name": "西南守望塔", "x": 78, "y": 540, "width": 72, "height": 76},
+        {"name": "東南守望塔", "x": 1144, "y": 534, "width": 84, "height": 84},
+        {"name": "木箱", "x": 308, "y": 186, "width": 72, "height": 58},
+        {"name": "中央石碑", "x": 706, "y": 382, "width": 34, "height": 72}
+      ]
+    },
+    {
+      "name": "Spawns",
+      "type": "objectgroup",
+      "objects": [
+        {"name": "start", "x": 704, "y": 496, "point": true}
+      ]
+    },
+    {
+      "name": "NPCs",
+      "type": "objectgroup",
+      "objects": [
+        {"name": "父親", "x": 774, "y": 422, "point": true, "untilFlag": "opening_seen", "properties": [{"name": "dialogueId", "value": "father_intro", "type": "string"}, {"name": "sprite", "value": "father", "type": "string"}]}
+      ]
+    },
+    {
+      "name": "Exits",
+      "type": "objectgroup",
+      "objects": [
+        {"name": "前往冒險區域", "x": 650, "y": 672, "width": 112, "height": 55, "availableFlag": "opening_seen", "properties": [{"name": "targetMap", "value": "ruined_city", "type": "string"}, {"name": "targetSpawn", "value": "from_fortress", "type": "string"}]}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "type": "map",
+  "orientation": "orthogonal",
+  "width": 70,
+  "height": 50,
+  "tilewidth": 32,
+  "tileheight": 32,
+  "properties": [
+    {
+      "name": "art",
+      "value": "trial_dungeon",
+      "type": "string"
+    },
+    {
+      "name": "region",
+      "value": "遺跡深處",
+      "type": "string"
+    },
+    {
+      "name": "title",
+      "value": "地牢區域",
+      "type": "string"
+    },
+    {
+      "name": "objective",
+      "value": "與神像前的星星互動，解開封印",
+      "type": "string"
+    },
+    {
+      "name": "recoverySpawn",
+      "value": "entry",
+      "type": "string"
+    },
+    {
+      "name": "objectiveAfterRelic",
+      "value": "已取神器，往南返回冒險區",
+      "type": "string"
+    }
+  ],
+  "layers": [
+    {
+      "name": "Walkable",
+      "type": "objectgroup",
+      "objects": [
+        {"name": "主殿地面", "x": 651, "y": 578, "width": 943, "height": 286},
+        {"name": "南側平台", "x": 837, "y": 861, "width": 561, "height": 162},
+        {"name": "南側通道", "x": 1060, "y": 1021, "width": 88, "height": 579},
+        {"name": "左火盆平台", "x": 194, "y": 194, "width": 252, "height": 226},
+        {"name": "右火盆平台", "x": 1792, "y": 194, "width": 252, "height": 226},
+        {"name": "高層木橋", "x": 440, "y": 320, "width": 1356, "height": 36},
+        {"name": "左邊上階", "x": 506, "y": 334, "width": 42, "height": 116},
+        {"name": "左邊中階", "x": 506, "y": 414, "width": 74, "height": 40},
+        {"name": "左邊轉角", "x": 542, "y": 444, "width": 130, "height": 36},
+        {"name": "左邊下階", "x": 636, "y": 446, "width": 36, "height": 144},
+        {"name": "右邊上階", "x": 1692, "y": 320, "width": 38, "height": 130},
+        {"name": "右邊中階", "x": 1660, "y": 415, "width": 70, "height": 65},
+        {"name": "右邊轉角", "x": 1568, "y": 447, "width": 132, "height": 35},
+        {"name": "右邊下階", "x": 1568, "y": 447, "width": 35, "height": 143}
+      ]
+    },
+    {
+      "name": "Collision",
+      "type": "objectgroup",
+      "objects": [
+        {"name": "中殿神像座", "x": 990, "y": 612, "width": 260, "height": 188},
+        {"name": "西側柱腳", "x": 820, "y": 564, "width": 50, "height": 54},
+        {"name": "東側柱腳", "x": 1364, "y": 564, "width": 50, "height": 54},
+        {"name": "左火盆", "x": 270, "y": 248, "width": 100, "height": 102},
+        {"name": "右火盆", "x": 1868, "y": 248, "width": 100, "height": 102}
+      ]
+    },
+    {
+      "name": "Spawns",
+      "type": "objectgroup",
+      "objects": [
+        {"name": "entry", "x": 1104, "y": 1508, "point": true}
+      ]
+    },
+    {
+      "name": "Encounters",
+      "type": "objectgroup",
+      "objects": [
+        {"name": "地牢試煉守衛", "enemy": "trial_guardian", "x": 1104, "y": 1118, "point": true, "untilFlag": "relic_obtained"}
+      ]
+    },
+    {
+      "name": "Pickups",
+      "type": "objectgroup",
+      "objects": [
+        {"name": "弒王之刃", "x": 1106, "y": 840, "flag": "relic_obtained", "puzzle": true, "requiresBoss": "trial_guardian", "lockedMessage": "先到南側通道完成守衛試煉。", "message": "封印解除！已取得弒王之刃。往南回冒險區，再到右上方找藍色傳送點。"}
+      ]
+    },
+    {
+      "name": "Exits",
+      "type": "objectgroup",
+      "objects": [
+        {"name": "返回冒險區域", "x": 1064, "y": 1544, "width": 84, "height": 44, "properties": [{"name": "targetMap", "value": "ruined_city", "type": "string"}, {"name": "targetSpawn", "value": "from_dungeon", "type": "string"}]}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "ruined_market": {
+    "name": "廢城市集",
+    "goods": [
+      {"item": "glimmer_potion", "buy": 8, "sell": 4},
+      {"item": "medium_healing_potion", "buy": 18, "sell": 9},
+      {"item": "high_healing_potion", "buy": 32, "sell": 16},
+      {"item": "ironwall_potion", "buy": 22, "sell": 11},
+      {"item": "rusty_sword", "buy": 24, "sell": 12},
+      {"item": "knight_sword", "buy": 56, "sell": 28},
+      {"item": "hunter_bow", "buy": 60, "sell": 30},
+      {"item": "double_axe", "buy": 72, "sell": 36},
+      {"item": "leather_cap", "buy": 18, "sell": 9},
+      {"item": "iron_helmet", "buy": 42, "sell": 21},
+      {"item": "feather_cape", "buy": 38, "sell": 19},
+      {"item": "guardian_charm", "buy": 48, "sell": 24},
+      {"item": "lucky_ring", "buy": 44, "sell": 22},
+      {"item": "northern_token", "buy": 80, "sell": 40},
+      {"item": "soothing_flower", "buy": 10, "sell": 5},
+      {"item": "book_of_forgetting", "buy": 28, "sell": 14}
+    ]
+  }
+}

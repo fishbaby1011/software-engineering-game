@@ -1,0 +1,623 @@
+[
+  {
+    "screen": "menu",
+    "variable": "img",
+    "file": "menu-img.png",
+    "bytes": 681779,
+    "sha256": "e5abb1397ca919e56d82e00222a14f09838ec82d7e58d410d6296bdb16935317"
+  },
+  {
+    "screen": "menu",
+    "variable": "img1",
+    "file": "menu-img1.svg",
+    "bytes": 631,
+    "sha256": "f393c19b1e7bf551dc7b6cf6ca0cdf658827c677b1fc9db11ec14feb9359c166",
+    "width": 173,
+    "height": 24
+  },
+  {
+    "screen": "menu",
+    "variable": "img2",
+    "file": "menu-img2.svg",
+    "bytes": 323,
+    "sha256": "3e6e8d175ebd0ffb9e0df2c5f61f14e24e3055a69635dd71edea6bbba1ea32b1",
+    "width": 24,
+    "height": 32
+  },
+  {
+    "screen": "menu",
+    "variable": "imgAlignJustify",
+    "file": "menu-imgAlignJustify.svg",
+    "bytes": 700,
+    "sha256": "e349885cc329352565b2c7ce575237c43a8b984383b20f3b8ebd76e8ee31451a",
+    "width": 22,
+    "height": 26
+  },
+  {
+    "screen": "menu",
+    "variable": "imgVector",
+    "file": "menu-imgVector.svg",
+    "bytes": 648,
+    "sha256": "44337b60918abeed5d40a61c4901e846e8167312b74ca76c050c8ba217da9d50",
+    "width": 26,
+    "height": 22
+  },
+  {
+    "screen": "menu",
+    "variable": "imgUsers",
+    "file": "menu-imgUsers.svg",
+    "bytes": 1335,
+    "sha256": "7b9aef14144647dc271c3b63fd2452d40b9a1cb235aa133e21cbbebbd4298fdb",
+    "width": 26,
+    "height": 30
+  },
+  {
+    "screen": "settings",
+    "variable": "img",
+    "file": "settings-img.png",
+    "bytes": 110622,
+    "sha256": "15c98f6b26d792207931c1cc48a5f96925e0cd4b0244ec82d98e246c52d9b371"
+  },
+  {
+    "screen": "settings",
+    "variable": "img1",
+    "file": "settings-img1.svg",
+    "bytes": 665,
+    "sha256": "151b7003b17298dba9616ff17cc0a16a2b42ada143f3d7d38e0d6df1f2adb7b4",
+    "width": 173,
+    "height": 24
+  },
+  {
+    "screen": "settings",
+    "variable": "imgVolume2",
+    "file": "settings-imgVolume2.svg",
+    "bytes": 1426,
+    "sha256": "d7917fd349d96c2930ae8e6e1437219fa187a1186730248a53041519916ec95b",
+    "width": 22,
+    "height": 22
+  },
+  {
+    "screen": "settings",
+    "variable": "imgKeyboard",
+    "file": "settings-imgKeyboard.svg",
+    "bytes": 678,
+    "sha256": "46fc6d92a867cb3abbfd318b14a39c19e4408e3e6ade18e1322a57b8373eeaef",
+    "width": 22,
+    "height": 22
+  },
+  {
+    "screen": "settings",
+    "variable": "imgVolume3",
+    "file": "settings-imgVolume3.svg",
+    "bytes": 1421,
+    "sha256": "02e1a9ba66779a55cd426cc7c0693d6952ddf83312142ddfa83012b79da67a60",
+    "width": 28,
+    "height": 28
+  },
+  {
+    "screen": "settings",
+    "variable": "imgKeyboard1",
+    "file": "settings-imgKeyboard1.svg",
+    "bytes": 676,
+    "sha256": "16a0b4e71433f7b00835f2b9e7484b0e98753b6293b531ba9f3f301654b567f1",
+    "width": 28,
+    "height": 28
+  },
+  {
+    "screen": "settings",
+    "variable": "imgArrowLeft",
+    "file": "settings-imgArrowLeft.svg",
+    "bytes": 325,
+    "sha256": "692e35e809358be8ecb33866d835dc1e5866c18f09167066c7d05b45827219e1",
+    "width": 18,
+    "height": 18
+  },
+  {
+    "screen": "settings",
+    "variable": "imgSave",
+    "file": "settings-imgSave.svg",
+    "bytes": 980,
+    "sha256": "db7d2dc9dee8fecde9d75a3b58366dfd60242c10313f7550da20f8a80c847bc1",
+    "width": 18,
+    "height": 18
+  },
+  {
+    "screen": "credits",
+    "variable": "img",
+    "file": "credits-img.png",
+    "bytes": 110622,
+    "sha256": "15c98f6b26d792207931c1cc48a5f96925e0cd4b0244ec82d98e246c52d9b371"
+  },
+  {
+    "screen": "bag",
+    "file": "bag-img1.svg",
+    "bytes": 333,
+    "sha256": "16b8d6d6195a506d5be21dd3b174b70b0711665e993f379233f6b00b6885f6cd",
+    "width": 15,
+    "height": 24
+  },
+  {
+    "screen": "bag",
+    "file": "bag-img2.svg",
+    "bytes": 314,
+    "sha256": "1bd998e95a88ff11dccb670578f3a8faf1de222e5dfeb1ac20837f173e9666a9",
+    "width": 15,
+    "height": 20
+  },
+  {
+    "screen": "bag",
+    "file": "bag-imgCoins.svg",
+    "bytes": 955,
+    "sha256": "e0841db66e90de4fc30d6050fa51278b71cee098f7c2cb9b9cf01e99f20f6435",
+    "width": 28,
+    "height": 28
+  },
+  {
+    "screen": "bag",
+    "file": "bag-imgGem.svg",
+    "bytes": 1207,
+    "sha256": "593b3cbde44ab777da8c31209d09ecf02693a1bfa851b06b0733fa5cb1003d7a",
+    "width": 28,
+    "height": 28
+  },
+  {
+    "screen": "bag",
+    "file": "bag-imgGlassBottle.svg",
+    "bytes": 577,
+    "sha256": "8079d788f5a3ebd92950de5d4c299ed544489309c6b45ed7be72afbb399c6c23",
+    "width": 36,
+    "height": 42
+  },
+  {
+    "screen": "bag",
+    "file": "bag-imgGlassBottle2.svg",
+    "bytes": 568,
+    "sha256": "f2aa1e56f493951dbfcd6b48352c5684cf09ef98014affa1c593ec266f2e8d81",
+    "width": 60,
+    "height": 60
+  },
+  {
+    "screen": "bag",
+    "file": "bag-imgHealingLiquid.svg",
+    "bytes": 459,
+    "sha256": "66ac9382f49775fdec937bc8cfe30a1d08fe490d09d0836567736e9f10b37659",
+    "width": 24,
+    "height": 18
+  },
+  {
+    "screen": "bag",
+    "file": "bag-imgHealingLiquid1.svg",
+    "bytes": 457,
+    "sha256": "527f2443403fa64dcf7f790d3d758e70005d3bd8fe5b8598fa59253c0f1541b6",
+    "width": 50,
+    "height": 30
+  },
+  {
+    "screen": "bag",
+    "file": "bag-imgNeckTwine.svg",
+    "bytes": 556,
+    "sha256": "d0746234e797f97576c2348f3be3193c5c13880379e5598bc16b544452f2445d",
+    "width": 24,
+    "height": 12
+  },
+  {
+    "screen": "bag",
+    "file": "bag-imgNeckTwine1.svg",
+    "bytes": 486,
+    "sha256": "952069de92d86ac016656eed71e22e2af6512adecb123477ae88d9deb6b24d98",
+    "width": 35,
+    "height": 15
+  },
+  {
+    "screen": "bag",
+    "file": "bag-imgPaleReflection.svg",
+    "bytes": 252,
+    "sha256": "ed93d7c8d692a3025634ad9126ec1e64769086591b2a18c1029183ffc60d5601",
+    "width": 3,
+    "height": 6
+  },
+  {
+    "screen": "bag",
+    "file": "bag-imgPaleReflection1.svg",
+    "bytes": 255,
+    "sha256": "cb5becb9330277430950ae993aa14aa6daf346705fbd053ac2425b4cb7a164f9",
+    "width": 5,
+    "height": 10
+  },
+  {
+    "screen": "bag",
+    "file": "bag-imgSquareCork.svg",
+    "bytes": 421,
+    "sha256": "c7ae97bae1891c8447835489bdf6b169dee4b55420928040bb63be08426e782d",
+    "width": 18,
+    "height": 9
+  },
+  {
+    "screen": "bag",
+    "file": "bag-imgSquareCork2.svg",
+    "bytes": 427,
+    "sha256": "c414d5f8c316e77a99c475714a957dd806d18f9fa7d6eb3943c0e59803eadd5f",
+    "width": 30,
+    "height": 15
+  },
+  {
+    "screen": "death",
+    "file": "death-img.svg",
+    "bytes": 530,
+    "sha256": "54aaec57d7acaeafed5c7d7d76d4d9e2fc29b70bef135f7d4b5b364255de955e",
+    "width": 1920,
+    "height": 1080
+  },
+  {
+    "screen": "death",
+    "file": "death-img1.png",
+    "bytes": 110622,
+    "sha256": "15c98f6b26d792207931c1cc48a5f96925e0cd4b0244ec82d98e246c52d9b371"
+  },
+  {
+    "screen": "death",
+    "file": "death-img2.svg",
+    "bytes": 322,
+    "sha256": "18b9c0db8a587eb80ec7fed693e50b15e32ccaf435392556a1e2ae17535ae1e0",
+    "width": 18,
+    "height": 24
+  },
+  {
+    "screen": "dungeon",
+    "file": "dungeon-img.png",
+    "bytes": 110622,
+    "sha256": "15c98f6b26d792207931c1cc48a5f96925e0cd4b0244ec82d98e246c52d9b371"
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgBronzeCrossguard.svg",
+    "bytes": 886,
+    "sha256": "13ac679804e63dd78b840a9ba6eedd26f9c52a3606aab6b68bc30f8825227238",
+    "width": 17.6842,
+    "height": 17.6842
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgBronzeCrossguard1.svg",
+    "bytes": 888,
+    "sha256": "da6d3c88f378e805d9daa3ff18ee1be3854513549ea218d0b805bbd723fe3c7b",
+    "width": 14.3684,
+    "height": 14.3684
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgBronzeCrossguard2.svg",
+    "bytes": 897,
+    "sha256": "e8c792828fdd8673d3de6723db03a3e5ef9d3af5f93949880cab0af3b4634731",
+    "width": 18.7895,
+    "height": 18.7895
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgBronzePommel.svg",
+    "bytes": 605,
+    "sha256": "9f266e2c16e7be555efcc072c951585ca09c167251ef3d55ad36df840321b2f8",
+    "width": 10.1053,
+    "height": 7.57895
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgBronzePommel1.svg",
+    "bytes": 601,
+    "sha256": "b7fb622d2f133b2bccf853b148ab8729811a447ea613a58cd3ac8865b3c428d9",
+    "width": 8.21053,
+    "height": 6.1579
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgBronzePommel2.svg",
+    "bytes": 605,
+    "sha256": "460751b24b9c8c10c2bfa1d542ba3a9e9e7f3f5d7f3665b6317a4623cca55d2c",
+    "width": 10.7368,
+    "height": 8.05263
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgBrownStems.svg",
+    "bytes": 1140,
+    "sha256": "f28521335798897941ca862b3fdd20e33b898ad286381022bf90e3697045834c",
+    "width": 20.5263,
+    "height": 30.7895
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgClothWrapping.svg",
+    "bytes": 764,
+    "sha256": "30efac03e40a45f4f7f354e2d515099920481006e53d0c1ac69a33967a1f26ce",
+    "width": 12.3158,
+    "height": 10.2632
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgCreamBinding.svg",
+    "bytes": 944,
+    "sha256": "721de0c129eb19182be1b23d3c89c7d1cc805f5508c63184e79a19239c2962ab",
+    "width": 14.3684,
+    "height": 12.3158
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgCrumbPixels.svg",
+    "bytes": 487,
+    "sha256": "aa6be1c57240fe615639227aae1361b4e5c886fe2764a6364944bfd018c922a5",
+    "width": 32.8423,
+    "height": 6.15792
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgFlame.svg",
+    "bytes": 901,
+    "sha256": "8eca3799e9fc6fd06778b23c4d2f39bd8a651c0612fe578875f9b7e1e84f45ec",
+    "width": 16.4211,
+    "height": 20.5263
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgFrontBoot.svg",
+    "bytes": 1639,
+    "sha256": "477e05cd544123102d7e47597a3d2a2a0450148e501dc171c166d716eaa52dcf",
+    "width": 23.8333,
+    "height": 28.1667
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgGlassBottle.svg",
+    "bytes": 911,
+    "sha256": "a488f1cf2317c0a0333083c5a8549e19c01095763d04bbf680a848cd37c79410",
+    "width": 26.0,
+    "height": 28.1667
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgIronBlade.svg",
+    "bytes": 1741,
+    "sha256": "f0d35963b9f215f06e62ecece434709aaa107eda4251bd0ec5cb58a9ae75ec20",
+    "width": 27.7895,
+    "height": 30.3158
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgIronBlade1.svg",
+    "bytes": 1743,
+    "sha256": "b1257f86455783addff01f6fcadcfa32ec4d5a0558181deefb7cde4444ea7fd9",
+    "width": 22.5789,
+    "height": 24.6316
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgIronBlade2.svg",
+    "bytes": 1740,
+    "sha256": "e35bd5df94b4ef764f3859bc9f43f8e6263a323484bd1e22a253e5a6fdb439bd",
+    "width": 29.5263,
+    "height": 32.2105
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgIronOre.svg",
+    "bytes": 2512,
+    "sha256": "d528a1008ffea5e540d466866496632572a43de453b419b8eac454cb2d1d02ab",
+    "width": 32.8421,
+    "height": 32.8421
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgLeatherGrip.svg",
+    "bytes": 866,
+    "sha256": "615201fb5b456aa3a33b486f8bfe4268a6d708698fea12dea5571abac1ce3f64",
+    "width": 15.1579,
+    "height": 15.1579
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgLeatherGrip1.svg",
+    "bytes": 862,
+    "sha256": "f19663c5dfbf3b01ae417acc2966bb5783c5e1c7d422b3bbb72de494a98595ea",
+    "width": 12.3158,
+    "height": 12.3158
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgLeatherGrip2.svg",
+    "bytes": 866,
+    "sha256": "d42fafffecf8bd44d0706590db9e3c57a09084d3b597a7bee90a39800bc31c78",
+    "width": 16.1053,
+    "height": 16.1053
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgLeftHerb.svg",
+    "bytes": 1065,
+    "sha256": "40847a8707e129d6ac63050613e1d0d2deef9703ef67cb7500297306e779bbdb",
+    "width": 14.3684,
+    "height": 18.4737
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgLeftScore.svg",
+    "bytes": 620,
+    "sha256": "658ff6c38d86572b7d0207a4174b4d7c1f1a6841cb3fb400b0b1c58c2b26a710",
+    "width": 8.21053,
+    "height": 12.3158
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgMiddleScore.svg",
+    "bytes": 624,
+    "sha256": "f44bfae2adf05d09b5e6fe067873e0e05aed818c1d973587bd19412d63367917",
+    "width": 8.21053,
+    "height": 12.3158
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgMossGreenAntidote.svg",
+    "bytes": 597,
+    "sha256": "de3442992c521eb53291455bc60eea73f484d1a6006e2c813715960aae662cfa",
+    "width": 19.5,
+    "height": 17.3333
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgParchmentLabel.svg",
+    "bytes": 627,
+    "sha256": "b57ec0bcea83fcfd9e496c24cc2f9ddda45b27ebf1149b7779047d536b13f86d",
+    "width": 17.3333,
+    "height": 10.8333
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgRearBoot.svg",
+    "bytes": 1448,
+    "sha256": "d1601aae249f87dc92a66f289abef9f8c61e233ae878e41a50bf4684b13319d5",
+    "width": 23.8333,
+    "height": 28.1667
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgRightHerb.svg",
+    "bytes": 1063,
+    "sha256": "3d0a971c03a26fd4e2dd2fd28f67cbf6fa3798d72f9394db010789956ba7ddc0",
+    "width": 12.3158,
+    "height": 20.5263
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgRightScore.svg",
+    "bytes": 587,
+    "sha256": "69e2fe4ba8e110134d58c306b3e07e46b0b4345be5acdc7bac1321ace11fcdf7",
+    "width": 6.1579,
+    "height": 10.2632
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgRoundLoaf.svg",
+    "bytes": 1312,
+    "sha256": "0de049fd5e8dcf648b341957345581d75eb4a35423f13394bf8d73326168c7d2",
+    "width": 36.9474,
+    "height": 28.7368
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgShield.svg",
+    "bytes": 3560,
+    "sha256": "361ec2694119562b051bf44f131e30c2597d15fddc308d54a8020c1ab2f4affe",
+    "width": 24.6318,
+    "height": 32.8421
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgSquareCork.svg",
+    "bytes": 562,
+    "sha256": "3594fcf9caa841c059938467bd6c54101fe25a1f364d3be5f57e78652fc6b7e0",
+    "width": 17.3333,
+    "height": 8.66667
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgUprightHerb.svg",
+    "bytes": 1151,
+    "sha256": "31052d847c9c43c7befd34c7103a83203df0a13d1c7e6f4e143ec2b6a6c701ae",
+    "width": 12.3158,
+    "height": 22.5789
+  },
+  {
+    "screen": "talent",
+    "file": "talent-imgWoodenHandle.svg",
+    "bytes": 589,
+    "sha256": "3f1f4bfebef7f30c1ae046f6e32a0455a85feb5a156f770aa97cdbd88ecc8aea",
+    "width": 8.21053,
+    "height": 16.4211
+  },
+  {
+    "screen": "world",
+    "file": "world-shadow.svg",
+    "bytes": 324,
+    "sha256": "69db0510f4bf1e3bb39c91b0229475d6903f6701cd40a130b21da251ea144128",
+    "width": 72.0,
+    "height": 20.0
+  },
+  {
+    "screen": "world",
+    "file": "world-traveler.svg",
+    "bytes": 11100,
+    "sha256": "ffe2d850242783127b36d6dc7530b69dc19e511f9e8a8bec99b328b90baac1a8",
+    "width": 64.0,
+    "height": 76.0
+  },
+  {
+    "screen": "bag",
+    "file": "bag-imgIronBlade.svg",
+    "bytes": 908,
+    "sha256": "806a0f62dc8c0a0f602e1c82927642b5724f89eefe9d2cc1620ff1820166690f",
+    "width": 33.0,
+    "height": 36.0
+  },
+  {
+    "screen": "bag",
+    "file": "bag-imgLeatherGrip.svg",
+    "bytes": 522,
+    "sha256": "69e673d17f2b151e82ca8ffd532c3ebf4e717199974d96012c7b320e99fb8683",
+    "width": 18.0,
+    "height": 18.0
+  },
+  {
+    "screen": "bag",
+    "file": "bag-imgBronzeCrossguard.svg",
+    "bytes": 538,
+    "sha256": "aa7311ecac6f0354cbdf7bffc7219ce459464b6303228a242322aa5f7186d805",
+    "width": 21.0,
+    "height": 21.0
+  },
+  {
+    "screen": "bag",
+    "file": "bag-imgBronzePommel.svg",
+    "bytes": 428,
+    "sha256": "40a29eb4421550a6ebba35bb858e1fd069b655469ad883be40943102e35c8e1a",
+    "width": 12.0,
+    "height": 9.0
+  },
+  {
+    "screen": "battle",
+    "file": "battle-flame.svg",
+    "bytes": 333,
+    "sha256": "16b8d6d6195a506d5be21dd3b174b70b0711665e993f379233f6b00b6885f6cd",
+    "width": 15.0,
+    "height": 24.0
+  },
+  {
+    "screen": "battle",
+    "file": "battle-swords.svg",
+    "bytes": 519,
+    "sha256": "fe4fd8a6485bc81e78b2e60b9e7267d10d4bed15aef11c15f62d19869b98b4d1",
+    "width": 32.0,
+    "height": 32.0
+  },
+  {
+    "screen": "battle",
+    "file": "battle-action.svg",
+    "bytes": 995,
+    "sha256": "e49e6419fa8cb8c99bd34240f5a805d03644521eff069e45bfececf896a64026",
+    "width": 32.0,
+    "height": 32.0
+  },
+  {
+    "screen": "battle",
+    "file": "battle-bag.svg",
+    "bytes": 1213,
+    "sha256": "f95c9ac12d906302ca93bc23e5cad07b40298059067dca76e6ce0d46160891c6",
+    "width": 32.0,
+    "height": 32.0
+  },
+  {
+    "screen": "tutorial",
+    "file": "tutorial-father.png",
+    "bytes": 63065,
+    "sha256": "cfe31859e62aea837251559e9a3757e4ed9db3ae6f2b9ce7d513871b35941ea1",
+    "width": 382,
+    "height": 397
+  }
+]

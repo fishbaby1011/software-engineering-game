@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.local-data/
+node_modules/
+dist/
+game/build/
+web/public/game/
+web/public/fonts/
+artifacts/
+*.pyc
+.DS_Store

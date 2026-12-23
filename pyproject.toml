@@ -1,0 +1,17 @@
+[project]
+name = "kings-restraint"
+version = "0.1.0"
+description = "制衡老王：Pygame 瀏覽器 RPG 課程專案"
+requires-python = ">=3.11"
+dependencies = ["pygame-ce==2.5.8", "pygbag==0.9.3"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8,<10",
+    "playwright>=1.50,<2",
+    "fonttools>=4.68.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["game"]
+testpaths = ["tests"]

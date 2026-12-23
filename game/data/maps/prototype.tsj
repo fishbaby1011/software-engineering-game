@@ -1,0 +1,33 @@
+{
+  "type": "tileset",
+  "name": "prototype",
+  "tilewidth": 48,
+  "tileheight": 48,
+  "tilecount": 2,
+  "columns": 2,
+  "image": "../../assets/world/prototype.png",
+  "imagewidth": 96,
+  "imageheight": 48,
+  "tiles": [
+    {
+      "id": 0,
+      "properties": [
+        {
+          "name": "walkable",
+          "type": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "properties": [
+        {
+          "name": "walkable",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    }
+  ]
+}

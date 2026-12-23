@@ -1,0 +1,54 @@
+{
+  "frameSize": [
+    17,
+    27
+  ],
+  "directions": {
+    "down": {
+      "idle": 0,
+      "walk": [
+        1,
+        0,
+        2,
+        0
+      ],
+      "footfalls": [0, 2]
+    },
+    "up": {
+      "idle": 3,
+      "walk": [
+        4,
+        3,
+        5,
+        3
+      ],
+      "footfalls": [0, 2]
+    },
+    "left": {
+      "idle": 12,
+      "walk": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        17
+      ],
+      "frameSeconds": 0.2,
+      "footfalls": [1, 4]
+    },
+    "right": {
+      "idle": 6,
+      "walk": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "frameSeconds": 0.2,
+      "footfalls": [1, 4]
+    }
+  }
+}
