@@ -6,6 +6,7 @@ from urllib.parse import parse_qs
 from domain.items import INVENTORY_CAPACITY, MAX_STACK
 from domain.session import integer
 from domain.talents import TALENTS
+from systems import story
 
 SWITCHES = {
     "invincible": ("受傷立刻回滿", "照樣顯示被打中和扣血數字，再把生命值補滿。"),
@@ -15,12 +16,13 @@ SWITCHES = {
 }
 DEFAULT_ON = ("invincible", "free_shopping", "free_talents")
 ARRIVED = {"father_talked": True, "opening_seen": True}
+PROGRESS = ("relic_obtained", "royal_seal_opened", "sun_seen", "palace_seen", "tablet_read", "king_met")
 
 BossStart = namedtuple("BossStart", "name map_id position flags results")
 BOSS_STARTS = {
-    "captain": BossStart("隊長", "ruined_city", (2422, 790), {}, ()),
-    "trial_guardian": BossStart("地牢守護者", "trial_dungeon", (1104, 1165), {}, ("captain",)),
-    "king": BossStart("老王", "royal_city", (1140, 600), {"relic_obtained": True, "royal_seal_opened": True},
+    "captain": BossStart("隊長", "ruined_city", (2422, 790), {"captain_met": True}, ()),
+    "trial_guardian": BossStart("地牢守護者", "trial_dungeon", (1104, 1165), {"captain_met": True}, ("captain",)),
+    "king": BossStart("老王", "royal_city", (1140, 600), {flag: True for flag in ("captain_met", *PROGRESS)},
                       ("captain", "trial_guardian")),
 }
 MAP_STARTS = {
@@ -88,6 +90,8 @@ def give_item(session, item, quantity):
 def go_to_map(app, map_id):
     if map_id != "fortress_start":
         app.session.flags.update(ARRIVED)
+    if map_id == "ruined_city" and "captain" not in app.session.boss_results:
+        story.restart(app.session)
     app.enter_map(map_id, MAP_STARTS[map_id])
 
 
@@ -96,7 +100,8 @@ def go_to_boss(app, boss):
     start = BOSS_STARTS[boss]
     session = app.session
     session.flags.update(ARRIVED)
-    for flag in ("relic_obtained", "royal_seal_opened"):
+    story.restart(session)
+    for flag in PROGRESS:
         session.flags.pop(flag, None)
     session.flags.update(start.flags)
     session.boss_results = dict.fromkeys(start.results, "defeated")

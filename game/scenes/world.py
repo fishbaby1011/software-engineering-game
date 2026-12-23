@@ -5,9 +5,12 @@ from random import choice
 
 import pygame
 from core.scenes import Scene
-from domain.items import equipped_in
+from domain.items import (
+    CAPTAIN_TOKEN, COMPANION_TOKEN, FATHER_TOKEN, change_equipment, equipped_in, item_name, receive,
+)
 from domain.session import identifier
 from domain.talents import talent_rank
+from systems import story
 from systems.world import properties
 from systems.dialogue import Dialogue
 from systems.encounters import ROAMING_ENEMY_POOLS, encounter_ready
@@ -16,6 +19,11 @@ from scenes.inventory import InventoryScene
 from ui import theme as T
 from ui.journey import map_name
 from ui.world_markers import draw_label, draw_marker
+
+
+# Maps where the sun never rises until the traveler carries the blade out.
+SUNLESS_MAPS = ("fortress_start", "ruined_city")
+NIGHT = "#8286a6"
 
 
 @dataclass(frozen=True)
@@ -55,7 +63,7 @@ class WorldScene(Scene):
         super().__init__(app)
         self.world = world
         self.dialogue = None
-        self.npc = None
+        self.dialogue_finished = None
         self.elapsed = 0.0
         self.facing = "down"
         self.walk_elapsed = 0.0
@@ -75,6 +83,14 @@ class WorldScene(Scene):
         }
         if any(gate.encounter == "captain" for gate in world.exits):
             self.npc_sprites["captain"] = self.load_sprite("captain", self.npc_height, "battle")
+            self.companion_walk = self.load_walk_frames("companion-walk.png")
+            self.pinned_companion = self.build_pinned_companion()
+        # Scene-only parts of the cellar cutscene.
+        self.companion_leaving = None
+        self.speared = False
+        self.focus = None  # Who the camera leans toward during a story dialogue.
+        self.focus_amount = 0
+        self.captain_entered = None
         if not self.traveler_walk and self.traveler_sprite is None:
             image = self.app.paint.image("world-traveler.svg")
             self.fallback_scale = self.traveler_height * self.zoom / 96
@@ -99,7 +115,13 @@ class WorldScene(Scene):
             image = pygame.transform.scale(image, self.world.pixel_size)
         for overlay in self.world.overlays:
             image.blit(self.app.paint.image(f"{overlay['image']}.png", "world"), (overlay["x"], overlay["y"]))
+        if self.app.session is not None and self.sunless():
+            image.fill(NIGHT, special_flags=pygame.BLEND_RGB_MULT)
         return image
+
+    def sunless(self):
+        session = self.app.session
+        return session.map_id in SUNLESS_MAPS and not session.flags.get("relic_obtained")
 
     @staticmethod
     def scale_sprite(sprite, height):
@@ -119,14 +141,25 @@ class WorldScene(Scene):
             raise ValueError(f"角色貼圖沒有可見像素：{name}")
         return self.scale_sprite(source.subsurface(visible), round(height * self.zoom))
 
-    def load_walk_frames(self):
+    def build_pinned_companion(self):
+        """The companion held against the wall by the captain's spear."""
+        cycle = self.companion_walk.get("left")
+        if cycle is None:
+            return None
+        spear = pygame.transform.rotate(self.app.paint.image("guardian-spear.png", "battle"), 90)
+        image = pygame.Surface((spear.get_width(), cycle.idle.get_height()), pygame.SRCALPHA)
+        image.blit(cycle.idle, cycle.idle.get_rect(midbottom=image.get_rect().midbottom))
+        image.blit(spear, spear.get_rect(center=(image.get_width() // 2 - 20, round(image.get_height() * .66))))
+        return image
+
+    def load_walk_frames(self, filename="player-walk.png"):
         assets = self.app.paint.assets / "world"
         definition = assets / "player-walk.json"
-        if not definition.is_file():
+        if not definition.is_file() or not (assets / filename).is_file():
             return {}
         metadata = json.loads(definition.read_text(encoding="utf-8"))
         width, height = metadata["frameSize"]
-        atlas = pygame.image.load(str(assets / "player-walk.png")).convert_alpha()
+        atlas = pygame.image.load(str(assets / filename)).convert_alpha()
         frame_height = round(self.traveler_height * self.zoom)
         frames = []
         for x in range(0, atlas.get_width(), width):
@@ -146,7 +179,12 @@ class WorldScene(Scene):
 
     def draw_map(self, canvas, position):
         # Actors are positioned by their feet. Follow the center of the traveler.
-        self.camera.center = round(position[0]), round(position[1] - self.traveler_height / 2)
+        x, y = position[0], position[1] - self.traveler_height / 2
+        if self.focus is not None:
+            # Keep both speakers above the dialogue box.
+            x += ((position[0] + self.focus[0]) / 2 - x) * self.focus_amount
+            y += (max(self.focus[1], position[1]) - 47 - y) * self.focus_amount
+        self.camera.center = round(x), round(y)
         self.camera.clamp_ip(self.map_bounds)
         visible = self.camera.clip(self.map_bounds)
         if visible != self.visible_map:
@@ -169,17 +207,110 @@ class WorldScene(Scene):
         self.app.audio.play("pickup")
         self.app.toast(pickup["message"])
 
+    def start_dialogue(self, dialogue_id, finished=None):
+        name = self.app.session.player.name
+        lines = [{**line, "speaker": line["speaker"].replace("{player}", name)}
+                 for line in self.app.content.dialogue(dialogue_id)]
+        self.dialogue = Dialogue(lines)
+        self.dialogue_finished = finished
+        self.walking = False
+        self.walk_elapsed = 0
+        self.app.input.clear()
+        self.play_line_event()
+
+    def play_line_event(self):
+        event = self.dialogue.current.get("event")
+        if event == "bell":
+            self.app.audio.play("bell")
+        elif event == "father_token":
+            self.app.audio.play("pickup")
+        elif event == "spear":
+            self.app.audio.play("spear")
+            self.app.audio.play("hurt")
+            self.speared = True
+        elif event == "captain":
+            self.captain_entered = self.elapsed
+
+    def advance_dialogue(self):
+        line = self.dialogue.index
+        if self.dialogue.confirm():
+            finished, self.dialogue_finished = self.dialogue_finished, None
+            self.dialogue = None
+            self.app.input.clear()
+            if finished is not None:
+                finished()
+        elif self.dialogue.index != line:
+            self.play_line_event()
+
+    def father_ready(self):
+        session = self.app.session
+        session.flags["father_talked"] = True
+        self.app.dirty = True
+        if not session.flags.get("opening_seen"):
+            self.start_prologue()
+
+    @property
+    def story_step(self):
+        """Only the full adventure map, with the captain at its cellar, carries the story."""
+        if any(gate.encounter == "captain" for gate in self.world.exits):
+            return story.current_step(self.app.session)
+        return None
+
+    def meet_companion(self, step):
+        def finished():
+            self.app.session.flags[step.flag] = True
+            self.app.dirty = True
+            if step.flag == "captain_met":
+                self.fight_guard(next(gate for gate in self.world.exits if gate.encounter == "captain"))
+            else:
+                self.companion_leaving = step.companion, self.elapsed
+
+        self.companion_leaving = None
+        self.focus = step.companion
+        self.start_dialogue(step.dialogue, finished)
+
+    def read_note(self):
+        def finished():
+            self.app.session.flags["note_read"] = True
+            self.app.dirty = True
+            self.app.toast("字條提到十字路上的地窖。去告訴同伴。")
+
+        self.app.audio.play("pickup")
+        self.start_dialogue("note", finished)
+
+    def fight_guard(self, gate):
+        from scenes.battle import BattleScene
+
+        def defeated():
+            receive(self.app.session, CAPTAIN_TOKEN)
+            self.focus = story.PINNED_POSITION
+            self.start_dialogue("companion_farewell", open_cellar)
+
+        def open_cellar():
+            receive(self.app.session, COMPANION_TOKEN)
+            self.app.dirty = True
+            self.app.audio.play("door")
+            self.app.toast(f"獲得{item_name(CAPTAIN_TOKEN)}與{item_name(COMPANION_TOKEN)}。地窖打開了。")
+
+        self.app.stack.push(BattleScene(self.app, gate.encounter, defeated))
+
+    def show_subtitles(self, flag, passages, tag, finish, bright=False):
+        from scenes.subtitles import SubtitleScene
+
+        def finished():
+            self.app.stack.pop()
+            self.app.session.flags[flag] = True
+            finish()
+
+        self.app.stack.push(SubtitleScene(self.app, passages, finished, tag, bright))
+
     def interact(self):
         session = self.app.session
         if self.dialogue:
-            if self.dialogue.confirm():
-                self.dialogue = None
-                self.app.input.clear()
-                if properties(self.npc).get("dialogueId") == "father_intro":
-                    session.flags["father_talked"] = True
-                    self.app.dirty = True
-                    if not session.flags.get("opening_seen"):
-                        self.start_prologue()
+            self.advance_dialogue()
+            return
+        if self.story_step is story.NOTE and self.near_marker(story.NOTE_POSITION):
+            self.read_note()
             return
         for pickup in self.world.pickups:
             flag = pickup["flag"]
@@ -194,7 +325,17 @@ class WorldScene(Scene):
                         self.app.stack.pop()
                         self.collect(pickup)
 
-                    self.app.stack.push(PuzzleScene(self.app, finish_puzzle, royal=pickup["puzzle"] == "royal"))
+                    royal = pickup["puzzle"] == "royal"
+
+                    def open_puzzle():
+                        if not royal:
+                            session.flags["tablet_read"] = True
+                        self.app.stack.push(PuzzleScene(self.app, finish_puzzle, royal=royal))
+
+                    if royal or session.flags.get("tablet_read"):
+                        open_puzzle()
+                    else:
+                        self.start_dialogue("dungeon_tablet", open_puzzle)
                 else:
                     self.collect(pickup)
                 return
@@ -206,16 +347,25 @@ class WorldScene(Scene):
                     return
                 from scenes.battle import BattleScene
                 from scenes.story import VictoryScene
+                from scenes.subtitles import EndingScene
 
-                def show_victory():
-                    self.app.stack.replace(VictoryScene(self.app))
+                def show_ending():
+                    self.app.stack.replace(EndingScene(
+                        self.app, lambda: self.app.stack.replace(VictoryScene(self.app))))
 
-                enemy = encounter["enemy"]
-                on_clear = show_victory if enemy == "king" else None
-                self.app.stack.push(BattleScene(self.app, enemy, on_clear))
+                def fight_king():
+                    session.flags["king_met"] = True
+                    self.app.stack.push(BattleScene(self.app, "king", show_ending))
+
+                if encounter["enemy"] != "king":
+                    self.app.stack.push(BattleScene(self.app, encounter["enemy"]))
+                elif session.flags.get("king_met"):
+                    fight_king()
+                else:
+                    self.start_dialogue("king_intro", fight_king)
                 return
         for gate in self.world.exits:
-            if self.gate_guard_active(gate) and (self.near_marker(gate.rect.center)
+            if self.guard_present(gate) and (self.near_marker(gate.rect.center)
                                                or self.near_marker(gate.guard_position or gate.rect.center)):
                 self.begin_travel(gate)
                 return
@@ -232,7 +382,6 @@ class WorldScene(Scene):
                 return
         npc = self.world.nearby(session.position)
         if npc:
-            self.npc = npc
             dialogue_id = properties(npc).get("dialogueId")
             if not dialogue_id:
                 return
@@ -240,10 +389,7 @@ class WorldScene(Scene):
                     and not session.flags.get("opening_seen")):
                 self.start_prologue()
                 return
-            self.dialogue = Dialogue(self.app.content.dialogue(dialogue_id))
-            self.walking = False
-            self.walk_elapsed = 0
-            self.app.input.clear()
+            self.start_dialogue(dialogue_id, self.father_ready if dialogue_id == "father_intro" else None)
 
     def handle(self, event):
         inputs = self.app.input
@@ -290,6 +436,10 @@ class WorldScene(Scene):
         return (gate.encounter is not None and gate.encounter not in session.boss_results
                 and not session.flags.get("relic_obtained"))
 
+    def guard_present(self, gate):
+        """The captain only stands at the cellar once he has followed the companions there."""
+        return self.gate_guard_active(gate) and self.story_step is None
+
     def interaction_key(self):
         return "E / Enter" if self.available_shortcut(pygame.K_e) else "Enter"
 
@@ -303,16 +453,27 @@ class WorldScene(Scene):
 
         session = self.app.session
 
+        def arrive():
+            if self.travel_to("ruined_city", "from_fortress"):
+                session.flags["story_started"] = True
+
         def finish_opening():
             self.app.stack.pop()
-            if self.travel_to("ruined_city", "from_fortress"):
-                session.flags["opening_seen"] = True
+            self.show_subtitles("opening_seen", story.YEARS_LATER, "冒險區域", arrive)
 
         def begin_opening():
-            self.app.stack.pop()
+            if FATHER_TOKEN not in session.inventory:
+                receive(session, FATHER_TOKEN)
+                if session.equipment.get("token") is None and FATHER_TOKEN in session.inventory:
+                    change_equipment(session, "token", FATHER_TOKEN)
+                    session.player.hp = session.player.max_hp
             self.app.stack.push(OpeningScene(self.app, self.traveler_walk, finish_opening))
 
-        self.app.stack.push(TutorialScene(self.app, begin_opening))
+        def finish_tutorial():
+            self.app.stack.pop()
+            self.start_dialogue("father_farewell", begin_opening)
+
+        self.app.stack.push(TutorialScene(self.app, finish_tutorial))
 
     def travel_to(self, map_id, spawn):
         try:
@@ -327,9 +488,14 @@ class WorldScene(Scene):
             if self.travel_to(gate.target_map, gate.target_spawn) and not gate.light:
                 self.app.audio.play("door")
 
+        session = self.app.session
         if self.gate_guard_active(gate):
-            from scenes.battle import BattleScene
-            self.app.stack.push(BattleScene(self.app, gate.encounter, enter_destination))
+            self.fight_guard(gate)
+        elif (session.map_id == "trial_dungeon" and session.flags.get("relic_obtained")
+              and not session.flags.get("sun_seen")):
+            self.show_subtitles("sun_seen", story.SUNRISE, "日出", enter_destination, bright=True)
+        elif gate.target_map == "royal_city" and not session.flags.get("palace_seen"):
+            self.show_subtitles("palace_seen", story.PALACE, "皇城區域", enter_destination, bright=True)
         else:
             enter_destination()
 
@@ -341,12 +507,21 @@ class WorldScene(Scene):
             return
         session.play_time += dt
         self.elapsed += dt
+        leaning = self.dialogue is not None and self.focus is not None
+        step = 1 if self.app.reduced_motion else dt / .45
+        self.focus_amount = max(0, min(1, self.focus_amount + (step if leaning else -step)))
+        if not self.focus_amount and not leaning:
+            self.focus = None
         if self.dialogue:
             before = int(self.dialogue.revealed)
             self.dialogue.update(dt)
             revealed = int(self.dialogue.revealed)
             if (revealed - 1) // 3 > (before - 1) // 3:
                 self.app.audio.play("typing")
+            return
+        step = self.story_step
+        if step is not None and step.dialogue and math.dist(session.position, step.companion) <= step.reach:
+            self.meet_companion(step)
             return
         inputs = self.app.input
         x = int(inputs.held("right")) - int(inputs.held("left"))
@@ -363,6 +538,10 @@ class WorldScene(Scene):
             speed *= hat.speed
         before = session.position
         after = self.world.move(before, x * speed * dt, y * speed * dt)
+        if step is not None and story.leaves_step(step, before, after):
+            after = before
+            if self.app.toast_message != step.warning or self.app.toast_time < 1:
+                self.app.toast(step.warning)
         distance = math.dist(before, after)
         self.walking = after != before
         self.walk_elapsed = (previous_walk or 0) + dt * speed / 220 if self.walking else 0
@@ -432,7 +611,7 @@ class WorldScene(Scene):
         p = self.app.paint
         x, y = self.screen_position((npc["x"], npc["y"]))
         pygame.draw.ellipse(canvas, "#191617", (x - 22, y - 7, 44, 14))
-        sprite = self.npc_sprites.get(properties(npc).get("sprite"))
+        sprite = npc.get("image") or self.npc_sprites.get(properties(npc).get("sprite"))
         if sprite is not None:
             canvas.blit(sprite, sprite.get_rect(midbottom=(x, y + 2)))
         else:
@@ -481,6 +660,8 @@ class WorldScene(Scene):
 
         for gate in self.world.exits:
             if self.gate_guard_active(gate):
+                if not self.guard_present(gate):
+                    continue
                 mark(gate.guard_position or gate.rect.center, "encounter", "地牢守衛・隊長",
                      f"{self.interaction_key()} 挑戰", round(self.npc_height * self.zoom))
                 continue
@@ -489,6 +670,8 @@ class WorldScene(Scene):
                 continue
             kind = "locked" if locked else "portal" if gate.light else "exit"
             mark(gate.rect.center, kind, gate.label, "尚未開放" if locked else "走入光圈")
+        if self.story_step is story.NOTE:
+            mark(story.NOTE_POSITION, "pickup", "字條", f"{self.interaction_key()} 閱讀")
         for pickup in self.world.pickups:
             if not session.flags.get(pickup["flag"]):
                 action = "解謎" if pickup.get("puzzle") else "拾取"
@@ -502,6 +685,34 @@ class WorldScene(Scene):
             mark((shop["x"], shop["y"]), "shop", shop["name"], f"{self.interaction_key()} 交易")
         return labels
 
+    def story_actors(self):
+        """The companion and captain in their current part of the story."""
+        if not any(gate.encounter == "captain" for gate in self.world.exits):
+            return
+        session = self.app.session
+        step = self.story_step
+        if self.speared or (step is None and session.flags.get("captain_met")
+                            and not session.flags.get("relic_obtained")):
+            x, y = story.PINNED_POSITION
+            yield {"name": "同伴", "x": x, "y": y, "image": self.pinned_companion}
+        elif step is not None and step.companion and self.companion_walk:
+            facing = "right" if session.position[0] > step.companion[0] else "left"
+            x, y = step.companion
+            yield {"name": "同伴", "x": x, "y": y, "image": self.companion_walk[facing].idle}
+        if self.companion_leaving is not None and self.companion_walk:
+            (x, y), started = self.companion_leaving
+            seconds = self.elapsed - started
+            if seconds < 2.2 and not self.app.reduced_motion:
+                yield {"name": "同伴", "x": x + 330 * seconds, "y": y,
+                       "image": self.companion_walk["right"].sprite_at(seconds * 1.6)}
+        for gate in self.world.exits:
+            entering = self.captain_entered is not None and step is not None
+            if gate.encounter == "captain" and (self.guard_present(gate) or entering):
+                x, y = gate.guard_position or gate.rect.center
+                if entering and not self.app.reduced_motion:
+                    y += round(100 * max(0, 1 - (self.elapsed - self.captain_entered) / .9))
+                yield {"name": "", "x": x, "y": y, "properties": [{"name": "sprite", "value": "captain"}]}
+
     def render(self, canvas):
         p = self.app.paint
         session = self.app.session
@@ -514,11 +725,7 @@ class WorldScene(Scene):
                                self.traveler_height * self.zoom + 30)
         labels = self.draw_route_markers(canvas, traveler)
         # Draw actors farther up the map first so characters nearer the camera overlap them.
-        actors = [*self.world.npcs, None]
-        for gate in self.world.exits:
-            if gate.encounter == "captain" and self.gate_guard_active(gate):
-                x, y = gate.guard_position or gate.rect.center
-                actors.append({"name": "", "x": x, "y": y, "properties": [{"name": "sprite", "value": "captain"}]})
+        actors = [*self.world.npcs, None, *self.story_actors()]
         for npc in sorted(actors, key=lambda actor: actor["y"] if actor is not None else session.position[1]):
             if npc is None:
                 self.draw_traveler(canvas, session.position, session.player.name)
@@ -549,6 +756,11 @@ class WorldScene(Scene):
                 objective = self.world.props.get("objectiveAfterRelic", objective)
             if session.flags.get(self.world.props.get("objectiveFlag")):
                 objective = self.world.props["resolvedObjective"]
+            step = self.story_step
+            if step is not None:
+                objective = step.objective
+            elif any(self.guard_present(gate) for gate in self.world.exits):
+                objective = "擊敗地窖前的隊長"
             if any(encounter.get("enemy") == "trial_guardian" and self.active_encounter(encounter)
                    for encounter in self.world.encounters):
                 objective = "沿通道挑戰地牢守護者"

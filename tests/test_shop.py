@@ -3,16 +3,22 @@ from pathlib import Path
 
 import pytest
 
-from domain.items import HIGH_POTION, INVENTORY_CAPACITY, ITEMS, MAX_STACK, MEDIUM_POTION, POTION, RELIC, heal_with_potion
+from domain.items import (
+    CAPTAIN_TOKEN, COMPANION_TOKEN, FATHER_TOKEN, HIGH_POTION, INVENTORY_CAPACITY, ITEMS, MAX_STACK, MEDIUM_POTION,
+    POTION, RELIC, heal_with_potion,
+)
 from domain.session import MAX_GOLD, GameSession
 from domain.shop import Offer, trade
 from services.content import ContentRepository
 
 
+STORY_ITEMS = {FATHER_TOKEN, CAPTAIN_TOKEN, COMPANION_TOKEN}
+
+
 def test_requested_catalog_and_legacy_save():
     content = ContentRepository(Path(__file__).resolve().parents[1] / "game" / "data")
     _, goods = content.shop("ruined_market")
-    assert {offer.item for offer in goods} == ITEMS.keys()
+    assert {offer.item for offer in goods} == ITEMS.keys() - STORY_ITEMS
     assert Counter(ITEMS[offer.item].category for offer in goods) == {"藥水": 4, "武器": 4, "裝備": 6, "特殊": 2}
     old_save = GameSession().to_dict()
     old_save["equipment"] = {"weapon": None, "hat": None}

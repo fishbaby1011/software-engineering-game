@@ -16,6 +16,7 @@ EFFECTS = {
     "spear": ("spear.ogg", "effects", .86),
     "hurt": ("hurt.ogg", "effects", .84),
     "death": ("death.ogg", "effects", .9),
+    "bell": ("bell.ogg", "effects", .8),
 }
 FOOTSTEPS = {"step", "grass"}
 

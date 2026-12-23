@@ -88,13 +88,21 @@ def perfect_strike(app):
     app.update(.85)
 
 
+def talk_through(app):
+    """Read the current dialogue to its end."""
+    scene = app.stack.top
+    assert scene.dialogue
+    while app.stack.top is scene and scene.dialogue:
+        press(app)
+
+
 def win_battle(app, strikes):
     battle = app.stack.top
     if battle.phase == "intro":
         press(app)
     for _ in range(strikes):
-        if battle.phase == "dodge":
-            survive_attack(app)
+        while battle.phase in ("dodge", "shift"):
+            press(app) if battle.phase == "shift" else survive_attack(app)
         assert battle.phase == "command"
         press(app)
         assert battle.phase == "aim"
@@ -146,6 +154,9 @@ def test_four_regions_round_trip_and_save(app, monkeypatch):
         ("a", "fortress_start", [720, 480]),
     ]:
         step(app, key)
+        if app.stack.top.name == "subtitles":  # shown once, before the first visit to the royal city
+            assert expected_map == "royal_city"
+            press(app, pygame.K_ESCAPE)
         assert app.session is session
         assert session.map_id == expected_map and session.position == expected_position
         assert not app.input.held_keys
@@ -229,13 +240,20 @@ def test_adventure_entry_is_one_way_and_reloads(app):
     assert tutorial.phase == "complete" and session.to_dict() == before_practice
     app.render()
     press(app)
+    assert app.stack.top.name == "world" and app.stack.top.dialogue
+    talk_through(app)
     assert app.stack.top.name == "opening"
     app.render()
     opening = app.stack.top
-    app.update(4.5)
-    assert app.stack.top is opening
+    for _ in range(3):
+        app.update(opening.duration / 3 - .01)
+        assert app.stack.top is opening
+        app.render()
+    app.update(.03)
+    subtitles = app.stack.top
+    assert subtitles.name == "subtitles" and "opening_seen" not in session.flags
     app.render()
-    app.update(opening.duration - 4.5)
+    app.update(subtitles.passages[0][0])
     assert session.flags["opening_seen"]
     assert session.map_id == "ruined_city" and session.position == [432, 464]
     app.saves.save(1, session)
@@ -254,6 +272,8 @@ def test_adventure_entry_is_one_way_and_reloads(app):
         assert scene.world.walkable(position)  # shop front, stairs, and end flag
     for position in ((1408, 896), (2136, 336), (1176, 176), (0, 0)):
         assert not scene.world.walkable(position)  # stall, rocks, wall, and map edge
+    app.update(0)
+    talk_through(app)
     app.session.position = [432, 464]
     assert all(gate.target_map != "fortress_start" for gate in scene.world.exits)
     step(app, "a")
@@ -570,6 +590,9 @@ def test_king_changes_form_and_moves_at_low_health(app):
     assert battle.stage == 2 and battle.enemy_hp == 86
     for move in (*KING_SECOND_STAGE, KING_SECOND_STAGE[0]):
         battle.start_dodge()
+        while battle.phase == "shift":
+            app.render()
+            press(app)
         assert type(battle.attack) is move
         app.render()
 
@@ -745,6 +768,8 @@ def test_dungeon_relic_opens_the_royal_city_route_after_reload(app):
     assert session.position == [2136, 397]
 
     session.position = [2480, 735]
+    assert not any(kind == "encounter" for kind, _, _ in visible_markers(app))
+    session.flags["captain_met"] = True
     assert ("encounter", "地牢守衛・隊長", "E / Enter 挑戰") in visible_markers(app)
     assert city.npc_sprites["captain"] is not None
     step(app, "w")
@@ -752,6 +777,10 @@ def test_dungeon_relic_opens_the_royal_city_route_after_reload(app):
     app.render()
     win_battle(app, 8)
     assert session.boss_results["captain"] == "defeated"
+    talk_through(app)
+    assert session.map_id == "ruined_city" and session.inventory["captain_token"] == 1
+    session.position = [2480, 735]
+    step(app, "w")
     assert session.map_id == "trial_dungeon" and session.position == [1104, 1508]
     for _ in range(15):
         step(app, "w")
@@ -770,6 +799,7 @@ def test_dungeon_relic_opens_the_royal_city_route_after_reload(app):
         step(app, "w")
     assert ("pickup", "弒王之刃", "E / Enter 解謎") in visible_markers(app)
     press(app, pygame.K_e)
+    talk_through(app)
     assert app.stack.top.name == "puzzle"
     app.render()
     press(app, pygame.K_ESCAPE)
@@ -799,13 +829,18 @@ def test_dungeon_relic_opens_the_royal_city_route_after_reload(app):
     press(app, pygame.K_i)
     bag = app.stack.top
     bag.select_tab(4)
-    assert bag.name == "inventory" and len(bag.items) == 1
-    app.render()
-    press(app, pygame.K_DELETE)
-    assert bag is app.stack.top and len(bag.items) == 1
+    assert bag.name == "inventory" and len(bag.items) == 2
+    for _ in bag.items:
+        app.render()
+        press(app, pygame.K_DELETE)
+        assert bag is app.stack.top and len(bag.items) == 2
+        press(app, pygame.K_DOWN)
     press(app, pygame.K_ESCAPE)
     for _ in range(16):
         step(app, "s")
+    assert app.stack.top.name == "subtitles"
+    app.render()
+    press(app, pygame.K_ESCAPE)
     assert restored.map_id == "ruined_city" and restored.position == [2480, 754]
     assert restored.boss_results["captain"] == "defeated"
     city = app.stack.top
@@ -815,6 +850,8 @@ def test_dungeon_relic_opens_the_royal_city_route_after_reload(app):
     restored.position = [2136, 397]
     assert ("portal", "前往皇城", "走入光圈") in visible_markers(app)
     step(app, "w")
+    assert app.stack.top.name == "subtitles"
+    press(app, pygame.K_ESCAPE)
     assert restored.map_id == "royal_city" and restored.position == [1730, 1030]
     assert app.stack.top.map_art.get_size() == (2240, 1536)
     step(app, "w")
@@ -844,9 +881,14 @@ def test_king_victory_is_terminal_and_old_completed_saves_show_the_ending(app):
     assert session.flags["royal_seal_opened"]
     walk_to(app, [(1130, 560)])
     press(app, pygame.K_e)
+    talk_through(app)
     assert app.stack.top.name == "battle" and app.stack.top.enemy == "king"
     app.render()
     win_battle(app, 4)
+    assert [scene.name for scene in app.stack.scenes] == ["ending"]
+    for _ in range(3):
+        app.render()
+        app.update(3.7)
     assert app.stack.top.name == "victory"
     assert session.boss_results["king"] == "defeated"
     assert (session.player.exp, session.player.gold, session.player.skill_points) == (80, 80, 3)

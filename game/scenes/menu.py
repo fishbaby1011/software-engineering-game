@@ -45,7 +45,7 @@ class MenuScene(Scene):
         return pygame.Rect(168 + self.offset(i + 1), y, 502 if i == 0 else 300, height)
 
     def activate(self):
-        from scenes.prologue import PrologueScene
+        from scenes.subtitles import PrologueScene
         from scenes.settings import SettingsScene
         from scenes.saves import SaveSlotsScene
         self.app.audio.play("ui")

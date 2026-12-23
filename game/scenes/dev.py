@@ -10,7 +10,7 @@ from ui import theme as T
 from ui.journey import BACK, MAP_NAMES, RULE, SOFT, footer, heading, map_name
 
 # Scenes that can safely sit under the panel.
-PANEL_SCENES = ("world", "battle", "tutorial", "opening", "pause", "talents", "inventory", "shop")
+PANEL_SCENES = ("world", "battle", "tutorial", "opening", "subtitles", "pause", "talents", "inventory", "shop")
 BADGE = pygame.Rect(16, 2, 212, 42)
 SKIP = pygame.Rect(236, 2, 150, 42)
 WIN = pygame.Rect(394, 2, 166, 42)
@@ -148,7 +148,7 @@ class DevScene(Scene):
     def item_buttons(self):
         result = []
         for i, item in enumerate(ITEMS):
-            x, y = 168 + 808 * (i % 2), 330 + 72 * (i // 2)
+            x, y = 168 + 808 * (i % 2), 322 + 65 * (i // 2)
             for quantity, offset in ((1, 520), (10, 640)):
                 result.append(Button(pygame.Rect(x + offset, y, 108, 56), f"+{quantity}",
                                      lambda item=item, quantity=quantity: self.give(item, quantity)))
@@ -269,7 +269,7 @@ class DevScene(Scene):
     def draw_items(self, canvas):
         p = self.app.paint
         for i, item in enumerate(ITEMS):
-            x, y = 168 + 808 * (i % 2), 330 + 72 * (i // 2)
+            x, y = 168 + 808 * (i % 2), 322 + 65 * (i // 2)
             p.text(canvas, item_name(item), (x, y + 9), 27)
             p.right_text(canvas, f"持有 {self.session.inventory.get(item, 0)}", x + 490, y + 12, 22, SOFT)
 

@@ -130,9 +130,18 @@ def test_world_dialogue_pause_and_reload(monkeypatch, tmp_path):
     assert app.session.flags["father_talked"] is True
     assert app.stack.top.name == "tutorial"
     key(app, pygame.K_ESCAPE)
+    assert app.stack.top is world and world.dialogue
+    while app.stack.top is world:
+        key(app, pygame.K_RETURN)
     assert app.stack.top.name == "opening"
     key(app, pygame.K_ESCAPE)
+    assert app.stack.top.name == "subtitles"
+    key(app, pygame.K_ESCAPE)
     assert app.stack.top.name == "world" and app.session.map_id == "ruined_city"
+    app.update(.02)
+    assert app.stack.top.dialogue
+    while app.stack.top.dialogue:
+        key(app, pygame.K_RETURN)
     before = list(app.session.position)
     app.input.held_keys.add("d")
     app.update(.2)

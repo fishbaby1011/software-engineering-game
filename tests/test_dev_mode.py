@@ -135,7 +135,7 @@ def test_boss_jump_is_playable_and_repeatable(app, boss):
         press(app, pygame.K_RETURN)
         assert app.session.boss_results[boss] == "defeated"
         if boss == "king":
-            assert app.stack.top.name == "victory"
+            assert app.stack.top.name == "ending"
             app.enter_map("royal_city", "entry")
 
 
@@ -150,6 +150,8 @@ def test_map_jump_leaves_a_fight(app, map_id):
 def test_encounters_can_be_switched_off(app, monkeypatch):
     monkeypatch.setattr("systems.encounters.random", lambda: 0.0)
     dev.go_to_map(app, "ruined_city")
+    assert app.stack.top.story_step.dialogue == "companion_search"
+    app.session.flags["captain_met"] = True
 
     def walk():
         app.input.held_keys.add("d")

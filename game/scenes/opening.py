@@ -1,7 +1,6 @@
 import pygame
 
 from core.scenes import Scene
-from systems.world import World
 from ui import theme as T
 from ui.journey import RULE, SOFT
 from ui.painter import SIZE
@@ -14,14 +13,16 @@ class OpeningScene(Scene):
     portal_x = 1554
     skip_rect = pygame.Rect(1570, 998, 282, 60)
     beats = (
-        (0, "初始區域", "父親倒在主角面前。"),
-        (3, "離開要塞", "主角朝傳送門跑去。"),
-        (6, "穿過傳送門", "身後的火光漸漸遠去。"),
-        (8, "冒險區域", "主角抵達了冒險區域。"),
+        (0, "初始區域", "主角從後面小道跑了出去。"),
+        (3.4, "初始區域", "父親獨自留下，擋在傳送門前。"),
+        (5.6, "敵襲", "國王軍的隊長走出了傳送門。"),
     )
-    duration = 10
-    run_start = 3.2
-    fade_start = 6.2
+    duration = 10.5
+    run_start = .5
+    run_time = 2.7
+    captain_start = 5.8
+    captain_time = 1.4
+    fade_start = 8.6
 
     def __init__(self, app, walk_frames, finish):
         super().__init__(app)
@@ -31,6 +32,8 @@ class OpeningScene(Scene):
         self.walk_frames = walk_frames
         father = p.image("tutorial-father.png")
         self.father = pygame.transform.scale(father, (244, 254))
+        captain = p.image("captain.png", "battle")
+        self.captain = pygame.transform.scale_by(captain, 270 / captain.get_height())
         sprite = p.image("world-traveler.svg")
         self.fallback = pygame.transform.scale(sprite, (159, 189))
         if "opening" not in p.backgrounds:
@@ -38,23 +41,6 @@ class OpeningScene(Scene):
         self.backdrop = p.backgrounds["opening"]
         self.shade = pygame.Surface(self.stage.size).convert()
         self.shade.fill("#100e14")
-        self.arrival = None
-
-    def build_arrival(self):
-        world = World(self.app.content.load_map("ruined_city"))
-        spawn = world.arrival_at("from_fortress")
-        art_path = self.app.paint.assets / "world" / f"{world.props['art']}.png"
-        art = pygame.image.load(str(art_path))
-        view = pygame.Rect(0, 0, self.stage.w // 3, self.stage.h // 3)
-        view.center = round(spawn[0]), round(spawn[1] - 32)
-        view.clamp_ip(art.get_rect())
-        result = pygame.transform.scale(art.subsurface(view), self.stage.size).convert()
-        x, y = ((round(spawn[i] - view.topleft[i])) * 3 for i in range(2))
-        cycle = self.walk_frames.get("down")
-        sprite = cycle.idle if cycle else self.fallback
-        pygame.draw.ellipse(result, "#191617", (x - 20, y - 7, 40, 14))
-        result.blit(sprite, sprite.get_rect(midbottom=(x, y + 2)))
-        return result
 
     def build_backdrop(self):
         p = self.app.paint
@@ -106,12 +92,10 @@ class OpeningScene(Scene):
         if self.elapsed >= self.duration:
             self.finish()
             return
-        if previous < 1.25 <= self.elapsed:
-            self.app.audio.play("hurt")
-        if previous < self.fade_start <= self.elapsed:
+        if previous < self.captain_start <= self.elapsed:
             self.app.audio.play("door")
-        if self.run_start <= self.elapsed < self.fade_start:
-            cycle = self.walk_frames.get("right")
+        if self.run_start <= self.elapsed < self.run_start + self.run_time:
+            cycle = self.walk_frames.get("left")
             if cycle and cycle.landed(previous - self.run_start if previous >= self.run_start else None,
                                       self.elapsed - self.run_start):
                 self.app.audio.play("step")
@@ -124,22 +108,32 @@ class OpeningScene(Scene):
               and self.skip_rect.collidepoint(self.app.viewport.point(event.pos))):
             self.finish()
 
-    def draw_characters(self, canvas, beat):
-        reduced = self.app.reduced_motion
-        fall = self.elapsed >= 1 if reduced else max(0, min(1, (self.elapsed - .45) / .9))
-        father = pygame.transform.rotate(self.father, 86 * fall)
-        canvas.blit(father, father.get_rect(midbottom=(693 - round(88 * fall), self.ground_y + 1)))
+    def progress(self, start, length, beat):
+        """How far a movement has gone; with reduced motion it is done once its beat is over."""
+        if self.app.reduced_motion:
+            return int(self.elapsed >= beat)
+        return max(0, min(1, (self.elapsed - start) / length))
 
-        walk = int(beat >= 2) if reduced else max(0, min(1, (self.elapsed - self.run_start) / 3.0))
-        direction = "left" if walk == 0 else "right"
-        if direction in self.walk_frames:
-            cycle = self.walk_frames[direction]
-            sprite = cycle.sprite_at(self.elapsed - self.run_start) if not reduced and 0 < walk < 1 else cycle.idle
-        else:
-            sprite = self.fallback
-        x = round(980 + (self.portal_x - 980) * walk)
-        if beat < 3:
-            canvas.blit(sprite, sprite.get_rect(midbottom=(x, self.ground_y + 1)))
+    def draw_characters(self, canvas):
+        turned = self.elapsed >= self.beats[1][0]
+        father = self.father if turned else pygame.transform.flip(self.father, True, False)
+        canvas.blit(father, father.get_rect(midbottom=(900, self.ground_y + 1)))
+
+        run = self.progress(self.run_start, self.run_time, self.beats[1][0])
+        if run < 1:
+            cycle = self.walk_frames.get("left")
+            if cycle is None:
+                sprite = self.fallback
+            else:
+                sprite = cycle.sprite_at(self.elapsed - self.run_start) if run > 0 else cycle.idle
+            canvas.blit(sprite, sprite.get_rect(midbottom=(round(680 - 800 * run), self.ground_y + 1)))
+
+        step = self.progress(self.captain_start, self.captain_time, self.beats[2][0])
+        if step > 0:
+            # He fades in out of the portal's light while stepping forward.
+            self.captain.set_alpha(round(255 * min(1, step * 2)))
+            canvas.blit(self.captain, self.captain.get_rect(
+                midbottom=(round(self.portal_x - 190 * step), self.ground_y + 1)))
 
     def render(self, canvas):
         p = self.app.paint
@@ -147,18 +141,11 @@ class OpeningScene(Scene):
         beat = sum(elapsed >= time for time, _, _ in self.beats) - 1
         _, place, caption = self.beats[beat]
         canvas.blit(self.backdrop, (0, 0))
-        if beat == 3:
-            if self.arrival is None:
-                self.arrival = self.build_arrival()
-            canvas.blit(self.arrival, self.stage.topleft)
-            fade_progress = max(0, 1 - (elapsed - self.beats[3][0]) / 1.2)
-        else:
-            pygame.draw.ellipse(canvas, "#ce9e65", (self.portal_x - 50, 532, 100, 150), 4)
-            self.draw_characters(canvas, beat)
-            fade_progress = max(0, (elapsed - self.fade_start) / (self.beats[3][0] - self.fade_start))
-        fade = 0 if self.app.reduced_motion else round(fade_progress * 255)
-        if fade:
-            self.shade.set_alpha(fade)
+        pygame.draw.ellipse(canvas, "#ce9e65", (self.portal_x - 50, 532, 100, 150), 4)
+        self.draw_characters(canvas)
+        fade = max(0, elapsed - self.fade_start) / (self.duration - self.fade_start)
+        if fade and not self.app.reduced_motion:
+            self.shade.set_alpha(round(fade * 255))
             canvas.blit(self.shade, self.stage.topleft)
 
         pygame.draw.polygon(canvas, T.GOLD, ((80, 32), (90, 43), (80, 54), (70, 43)))
@@ -167,5 +154,5 @@ class OpeningScene(Scene):
         p.text(canvas, f"{beat + 1:02d}  /  {place}", (68, 914), 23, T.GOLD)
         p.text(canvas, caption, (68, 954), 39)
         for i in range(len(self.beats)):
-            pygame.draw.rect(canvas, T.GOLD if i == beat else "#47363a", (1577 + 70 * i, 975, 58, 4))
+            pygame.draw.rect(canvas, T.GOLD if i == beat else "#47363a", (1647 + 70 * i, 975, 58, 4))
         p.right_text(canvas, "Esc 跳過", 1852, 1019, 20, SOFT)

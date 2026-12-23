@@ -76,6 +76,7 @@ class Opponent:
     reward: int
     can_spare: bool = False
     opening: str = "command"  # "command": player first, "attack": ambush, "intro": enemy first after START
+    can_flee: bool = False  # Enemies that can be spared can always be left.
 
 
 ROAMING_ENEMIES = {
@@ -85,13 +86,18 @@ ROAMING_ENEMIES = {
     "royal_hammer": Opponent("皇城戰槌兵", "以重槌壓制對手的士兵", 20, 3, 12, True),
 }
 OPPONENTS = {
-    "captain": Opponent("隊長", "不肯退讓的守門人", 80, 5, 30, True),
+    "captain": Opponent("隊長", "不肯退讓的守門人", 80, 5, 30, can_flee=True),
     "trial_guardian": Opponent("地牢守護者", "保護弒王之刃的雙生守衛", 120, 7, 38, opening="intro"),
     "king": Opponent("老王", "不肯退讓的守門人", 150, 8, 80, opening="intro"),
     **ROAMING_ENEMIES,
 }
 # The second stage keeps the prototype's 24 : 32 split of the king's health.
 KING_SECOND_STAGE_HP = 86
+KING_SHIFT = (
+    ("「父王！我將為了你獻上自己。」", "「回來！」"),
+    ("「懲戒神都之敵，", "　神都將再次偉大！」"),
+    ("百年來的恩怨，", "將在此時、此地畫上句號。"),
+)
 
 
 @dataclass(frozen=True)
@@ -126,10 +132,10 @@ SCRIPTS = {
         ("遺跡劍士正在觀察你的動作。", "每回合抽一招，四角也會連發三波劍氣。"),
         ("攻擊命中，遺跡劍士的身影逐漸淡去。", "劍氣消散了，前方的通道已經清空。")),
     "captain": Script(
-        "BOSS 01", ("隊長擋住了去路。", "火光搖曳，他似乎還有話要說。"), "",
+        "BOSS 01", ("隊長擋住了去路。", "他舉起盾牌，一步步朝你逼近。"), "",
         "準備好後，選擇 FIGHT 反擊。",
         ("隊長會依序使出盾壓・五連刺、夾擊・六列飛刀、四角・鎖定突刺。", "觀察紅色預警，找出攻擊之間的空隙。"),
-        ("你躲過了所有階段的攻勢。", "隊長退讓了，地牢的入口就在前方。")),
+        ("你躲過了所有階段的攻勢。", "隊長倒下了，地窖的入口就在前方。")),
     "trial_guardian": Script(
         "BOSS 02", ("地牢守護者攔住了去路。", "留意十字架和長槍的預告，閃過攻擊後再抓準時機反擊。"), "露出破綻",
         "地牢守護者露出了破綻，現在是反擊的機會。",
@@ -187,6 +193,8 @@ class BattleScene(Scene):
         self.on_clear = on_clear
         self.round = 1
         self.stage = 1
+        self.shift_page = None  # King only: the closing lines of his first form still to show.
+        self.after_shift = None
         self.move_index = 0
         self.attack = None
         self.phase = "intro" if self.opponent.opening == "intro" else "command"
@@ -202,6 +210,7 @@ class BattleScene(Scene):
         self.armor_break_until = 0
         self.burn_turns = 0
         gear = [item for slot in EQUIPMENT_SLOTS if (item := equipped_in(session, slot))]
+        self.damage_factor = math.prod(item.damage for item in gear)
         self.attack_bonus = sum(item.attack for item in gear) + self.ranks["blade_polish"]
         self.defense_bonus = sum(item.defense for item in gear)
         self.timing_window = self.good_timing + sum(item.timing for item in gear) + .015 * self.ranks["precision"]
@@ -253,6 +262,9 @@ class BattleScene(Scene):
 
     def start_dodge(self, message="", move=None):
         """Begin an enemy turn. When the enemy opens, each of its attacks starts a new round."""
+        if self.shift_page is not None:
+            self.begin_shift(lambda: self.start_dodge(message, move))
+            return
         if self.strikes_first and self.attack is not None:
             self.round += 1
         moves = self.moves()
@@ -277,6 +289,25 @@ class BattleScene(Scene):
         if self.enemy == "king" and self.stage == 1 and self.enemy_hp <= KING_SECOND_STAGE_HP:
             self.stage = 2
             self.move_index = 0
+            self.shift_page = 0 if self.enemy_hp else None
+
+    def begin_shift(self, resume):
+        """Let the king speak before his second form takes over."""
+        self.phase = "shift"
+        self.elapsed = 0
+        self.lines = KING_SHIFT[0]
+        self.after_shift = resume
+
+    def next_shift_page(self):
+        self.elapsed = 0
+        self.shift_page += 1
+        if self.shift_page < len(KING_SHIFT):
+            self.lines = KING_SHIFT[self.shift_page]
+            if self.shift_page == 1:
+                self.app.audio.play("heavy")
+        else:
+            self.shift_page = None
+            self.after_shift()
 
     def finish(self, result="defeated"):
         """Settle the rewards and show the closing dialogue."""
@@ -351,7 +382,7 @@ class BattleScene(Scene):
             label, ratio = "擦中", 1.5 * 2 / 8
         else:
             label, ratio = "時機已過" if timeout else "攻擊落空", 0
-        damage = round(power * ratio)
+        damage = round(power * ratio * self.damage_factor)
         critical = offset <= self.strong_zone
         if critical:
             damage += 2 * self.ranks["battle_instinct"] + self.ranks["arcane_lessons"]
@@ -476,7 +507,7 @@ class BattleScene(Scene):
         return tuple(item for item in BATTLE_POTIONS if bag.get(item))
 
     def action_options(self):
-        escape = ("逃跑",) if self.opponent.can_spare else ()
+        escape = ("逃跑",) if self.opponent.can_spare or self.opponent.can_flee else ()
         flower = (item_name(FLOWER),) if self.app.session.inventory.get(FLOWER) else ()
         return ("觀察", "交涉", *escape, *flower, "返回")
 
@@ -510,6 +541,10 @@ class BattleScene(Scene):
             return
         if inputs.pressed(event, "menu") or inputs.pressed(event, "cancel"):
             self.app.stack.push(PauseScene(self.app))
+            return
+        if self.phase == "shift":
+            if confirm or click or inputs.pressed(event, "attack"):
+                self.next_shift_page()
             return
         direction = int(inputs.pressed(event, "right")) - int(inputs.pressed(event, "left"))
         if self.phase == "intro":
@@ -638,11 +673,19 @@ class BattleScene(Scene):
                 self.finish()
                 return
             self.lines = opening, f"餘火蔓延造成 {damage} 點灼燒傷害。"
+        if not self.strikes_first:
+            self.round += 1
+        lines = self.lines
+        if self.shift_page is not None:
+            self.begin_shift(lambda: self.await_command(lines))
+        else:
+            self.await_command(lines)
+
+    def await_command(self, lines):
+        self.lines = lines
         self.phase = "command"
         self.selection = 0
         self.elapsed = 0
-        if not self.strikes_first:
-            self.round += 1
 
     # Drawing --------------------------------------------------------------
 
@@ -655,9 +698,10 @@ class BattleScene(Scene):
         height = 205 if self.compact else 328
         if self.enemy == "king":
             summoned = self.phase == "dodge" and isinstance(self.attack, KingShadows)
-            key = self.stage, height, summoned
+            stage = 1 if self.shift_page == 0 else self.stage
+            key = stage, height, summoned
             if key not in self.portraits:
-                self.portraits[key] = king_portrait(self.app.paint, self.stage, height, summoned)
+                self.portraits[key] = king_portrait(self.app.paint, stage, height, summoned)
             return self.portraits[key]
         if self.enemy == "ruins_archer":
             pose = "ready" if self.phase == "intro" else self.attack.portrait if self.phase == "dodge" else "idle"
@@ -682,6 +726,8 @@ class BattleScene(Scene):
             return "已擊敗" if self.outcome == "defeated" else "已退讓"
         if self.phase == "dodge":
             return "攻擊中"
+        if self.phase == "shift":
+            return "獻上自己" if self.shift_page == 0 else "先王降臨"
         if self.compact:
             return "你的攻擊"
         return self.script.recovering if self.attack is not None else "警戒中"
@@ -817,13 +863,15 @@ class BattleScene(Scene):
         if self.phase == "win":
             p.text(canvas, self.reward_text, (275, 706), 24, T.GOLD)
             return
+        if self.phase == "shift":
+            return
         tag = ("方向鍵 / WASD / 觸控拖曳" if self.phase == "intro"
                else "把握反擊時機" if self.attack is not None else "選擇你的行動")
         p.right_text(canvas, tag, 1706, 718, 20, SOFT)
 
     def draw_commands(self, canvas):
         p = self.app.paint
-        if self.phase in ("intro", "win"):
+        if self.phase in ("intro", "win", "shift"):
             rect = self.start_button
             p.panel(canvas, rect, T.GOLD, SELECTED)
             pygame.draw.rect(canvas, T.GOLD, rect.inflate(-10, -10), 1)
@@ -876,6 +924,12 @@ class BattleScene(Scene):
                 "intro": ("Enter 開始戰鬥    Esc 暫停", "準備就緒"),
                 "win": ("Enter 繼續", "戰鬥勝利" if self.outcome == "defeated" else "和平落幕"),
                 "command": ("← → 選擇    Enter 確認    Esc 暫停", "你的回合"),
+                "shift": ("Enter 繼續    Esc 暫停", "老王的形態改變"),
             }.get(self.phase, ("← → 選擇    Enter 確認    Esc 返回", "你的回合"))
             p.text(canvas, hint, (168, 1010), 21, T.MUTED)
             p.right_text(canvas, turn, 1752, 1010, 21, T.GOLD)
+            if self.shift_page == 1 and self.elapsed < .9 and not self.app.reduced_motion:
+                light = pygame.Surface(canvas.get_size())
+                light.fill("#fff4dc")
+                light.set_alpha(round(230 * (1 - self.elapsed / .9)))
+                canvas.blit(light, (0, 0))

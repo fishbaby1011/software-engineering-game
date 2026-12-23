@@ -135,9 +135,20 @@ def main():
                 press("Enter")
             scene("tutorial")
             press("Escape")
+            scene("world")
+            for _ in range(20):  # the father's farewell
+                if page.evaluate("document.querySelector('iframe').contentWindow.krScene") == "opening":
+                    break
+                press("Enter")
             scene("opening")
             press("Escape")
+            scene("subtitles")
+            press("Escape")
             scene("world")
+            page.wait_for_timeout(250)
+            page.screenshot(path=str(ARTIFACTS / "web-companion.png"))
+            for _ in range(6):  # the companion's greeting
+                press("Enter")
             page.keyboard.down("d")
             page.wait_for_timeout(90)
             page.keyboard.up("d")
@@ -160,7 +171,7 @@ def main():
             press("Enter")  # cancel is the default
             scene("saves")
             page.screenshot(path=str(ARTIFACTS / "web-saves.png"))
-            checks.append("Dialogue, tutorial, adventure arrival, and save slots")
+            checks.append("Dialogue, tutorial, farewell, opening, companion, and save slots")
             print(checks[-1], flush=True)
 
             page.reload(wait_until="domcontentloaded")

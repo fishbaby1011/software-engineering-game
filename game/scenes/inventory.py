@@ -2,7 +2,7 @@ import pygame
 from core.scenes import Scene
 from domain.items import (
     EQUIPMENT_SLOTS, INVENTORY_CAPACITY, ITEMS, POTION, POTIONS, RELIC, RESET_BOOK, Gear,
-    heal_with_potion, item_name, remove_items,
+    change_equipment, heal_with_potion, item_name, remove_items,
 )
 from domain.session import RELIC_BONUS, integer
 from scenes.common import ConfirmScene
@@ -46,9 +46,10 @@ class InventoryScene(Scene):
         bag = session.inventory
         regular = [item for item in ITEMS if item in bag]
         regular.extend(sorted(item for item in bag if item not in ITEMS and item != RELIC))
-        quest = [RELIC] if session.flags.get("relic_obtained") else []
+        keepsakes = [item for item in regular if item in ITEMS and ITEMS[item].category == "任務"]
+        quest = ([RELIC] if session.flags.get("relic_obtained") else []) + keepsakes
         # Quest items remain reachable from their own tab when the regular grid is full.
-        all_items = regular + quest if len(regular) < len(self.cells) else regular
+        all_items = (regular + [item for item in quest if item not in regular])[:len(self.cells)]
         return (all_items, [item for item in regular if item in ITEMS and ITEMS[item].category == "藥水"],
                 [item for item in regular if isinstance(ITEMS.get(item), Gear)],
                 [item for item in regular if item not in ITEMS], quest,
@@ -79,7 +80,7 @@ class InventoryScene(Scene):
         if isinstance(data, Gear):
             equipment = self.session.equipment
             unequip = equipment.get(data.slot) == item
-            equipment[data.slot] = None if unequip else item
+            change_equipment(self.session, data.slot, None if unequip else item)
             self.app.dirty = True
             self.app.toast(f"已{'卸下' if unequip else '裝備'}{data.name}。")
             return
@@ -88,7 +89,7 @@ class InventoryScene(Scene):
             return
         if item not in POTIONS:
             if data:
-                self.app.toast("這件道具只能在戰鬥中使用。")
+                self.app.toast("這是任務道具，無法使用。" if data.category == "任務" else "這件道具只能在戰鬥中使用。")
             return
         amount = heal_with_potion(self.session, item)
         if not amount:
@@ -121,7 +122,7 @@ class InventoryScene(Scene):
 
     def discard(self):
         item = self.selected
-        if item in ITEMS and self.on_potion is None:
+        if item in ITEMS and self.on_potion is None and ITEMS[item].category != "任務":
             if item in self.session.equipment.values():
                 self.app.toast("請先卸下裝備，再丟棄。")
                 return
@@ -272,7 +273,7 @@ class InventoryScene(Scene):
                 equipped = session.equipment.get(data.slot)
                 state = f"目前裝備  {item_name(equipped)}" if equipped else "目前空置"
                 p.text(canvas, f"{EQUIPMENT_SLOTS[data.slot]}欄  ·  {state}", (1224, 627), 22, SOFT)
-            elif item != RESET_BOOK:
+            elif item != RESET_BOOK and data.category != "任務":
                 p.text(canvas, "請在戰鬥指令中使用。", (1224, 627), 22, SOFT)
         elif item == RELIC:
             p.right_text(canvas, "武器・任務道具", 1720, 234, 20, T.GOLD)
@@ -298,7 +299,8 @@ class InventoryScene(Scene):
             key = "Enter" if self.on_potion is None else "U"
             p.right_text(canvas, key, 1441, 788, 20, T.GOLD, pixel=True)
             hint += f"    {key} {action}"
-        if item in ITEMS and self.on_potion is None and item not in session.equipment.values():
+        if (item in ITEMS and self.on_potion is None and ITEMS[item].category != "任務"
+                and item not in session.equipment.values()):
             p.button(canvas, self.discard_rect, "丟棄", size=27)
             p.right_text(canvas, "Del", 1696, 788, 20, SOFT, pixel=True)
             hint += "    Del 丟棄"

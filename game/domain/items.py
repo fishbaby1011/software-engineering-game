@@ -9,6 +9,9 @@ IRON_POTION = "ironwall_potion"
 FLOWER = "soothing_flower"
 RESET_BOOK = "book_of_forgetting"
 RELIC = "regicide_blade"
+FATHER_TOKEN = "father_token"
+CAPTAIN_TOKEN = "captain_token"
+COMPANION_TOKEN = "companion_token"
 INVENTORY_CAPACITY = 24
 MAX_STACK = 999
 EQUIPMENT_SLOTS = {
@@ -35,6 +38,8 @@ class Gear(Item):
     invulnerability: float = 0
     gold_percent: int = 100
     ward: bool = False
+    max_hp: int = 0
+    damage: float = 1
 
 
 ITEMS = {
@@ -54,6 +59,9 @@ ITEMS = {
     "northern_token": Gear("北國信物", "裝備", "每回合抵銷第一下傷害。", slot="token", ward=True),
     FLOWER: Item("安撫之花", "特殊", "在 ACT 使用可增加敵人好感，並可在同一回合繼續交涉。"),
     RESET_BOOK: Item("遺忘之書", "特殊", "在背包使用可退回已投入的全部天賦點，並重新配點。"),
+    FATHER_TOKEN: Gear("父親信物", "裝備", "月亮形狀的飾品。裝備時生命上限 +5。", slot="token", max_hp=5),
+    CAPTAIN_TOKEN: Gear("隊長信物", "裝備", "狼頭形狀的飾品。造成的攻擊傷害 +10%。", slot="token", damage=1.1),
+    COMPANION_TOKEN: Item("同伴的信物", "任務", "同伴臨終前交給你的信物。帶著所有人的期望走下去。"),
 }
 POTIONS = {key: item for key, item in ITEMS.items() if item.healing}
 BATTLE_POTIONS = (*POTIONS, IRON_POTION)
@@ -64,6 +72,21 @@ def item_name(item):
     if item in ITEMS:
         return ITEMS[item].name
     return "弒王之刃" if item == RELIC else item
+
+
+def change_equipment(session, slot, item):
+    """Put on an item, or None to take off, keeping the life limit in step."""
+    player = session.player
+    before, after = (ITEMS.get(key) for key in (session.equipment.get(slot), item))
+    session.equipment[slot] = item
+    player.max_hp = max(1, player.max_hp + getattr(after, "max_hp", 0) - getattr(before, "max_hp", 0))
+    player.hp = min(player.hp, player.max_hp)
+
+
+def receive(session, item):
+    """Add one story item unless the player already has it."""
+    if item not in session.inventory and len(session.inventory) < INVENTORY_CAPACITY:
+        session.inventory[item] = 1
 
 
 def remove_items(inventory, item, quantity):
