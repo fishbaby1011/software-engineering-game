@@ -36,7 +36,8 @@ def star_frame(atlas, bright, size):
     return pygame.transform.scale(frame, (size, size))
 
 
-def draw_marker(paint, canvas, point, kind, pulse, bright, traveler):
+def draw_marker(paint, canvas, point, kind, pulse, bright, traveler, occupied=False):
+    """Draw a marker and return the lowest line for its label. Someone standing on it hides the icon."""
     x, y = point
     color = COLORS[kind]
     if kind in LIGHT:
@@ -57,6 +58,9 @@ def draw_marker(paint, canvas, point, kind, pulse, bright, traveler):
         star = star_frame(paint.image("royal-light.png", "world"), bright, 96)
         canvas.blit(star, star.get_rect(center=(x, y - 54)))
         return y - 124
+
+    if occupied:
+        return y
 
     lift = round(8 * pulse)
     if kind == "pickup":

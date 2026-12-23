@@ -51,6 +51,7 @@ class WorldScene(Scene):
     zoom = 3
     traveler_height = 63
     npc_height = 65
+    captain_height = 105
     interaction_range = 64
     fortress_art_rect = pygame.Rect(315, 281, 480, 240)
     pause_rect = pygame.Rect(1500, 836, 150, 52)
@@ -82,7 +83,7 @@ class WorldScene(Scene):
             {properties(npc).get("sprite") for npc in self.world.npcs} if identifier(name)
         }
         if any(gate.encounter == "captain" for gate in world.exits):
-            self.npc_sprites["captain"] = self.load_sprite("captain", self.npc_height, "battle")
+            self.npc_sprites["captain"] = self.load_sprite("captain", self.captain_height, "battle")
             self.companion_walk = self.load_walk_frames("companion-walk.png")
             self.pinned_companion = self.build_pinned_companion()
         # Scene-only parts of the cellar cutscene.
@@ -610,8 +611,11 @@ class WorldScene(Scene):
     def draw_npc(self, canvas, npc):
         p = self.app.paint
         x, y = self.screen_position((npc["x"], npc["y"]))
-        pygame.draw.ellipse(canvas, "#191617", (x - 22, y - 7, 44, 14))
-        sprite = npc.get("image") or self.npc_sprites.get(properties(npc).get("sprite"))
+        name = properties(npc).get("sprite")
+        shadow = pygame.Rect(0, 0, 80, 22) if name == "captain" else pygame.Rect(0, 0, 44, 14)
+        shadow.center = x, y
+        pygame.draw.ellipse(canvas, "#191617", shadow)
+        sprite = npc.get("image") or self.npc_sprites.get(name)
         if sprite is not None:
             canvas.blit(sprite, sprite.get_rect(midbottom=(x, y + 2)))
         else:
@@ -653,7 +657,8 @@ class WorldScene(Scene):
         def mark(point, kind, name, action, sprite_height=0):
             x, y = self.screen_position(point)
             if self.art_area.collidepoint(x, y):
-                bottom = draw_marker(self.app.paint, canvas, (x, y), kind, pulse, bright, traveler)
+                bottom = draw_marker(self.app.paint, canvas, (x, y), kind, pulse, bright, traveler,
+                                     occupied=bool(sprite_height))
                 if sprite_height:
                     bottom = min(bottom, y - sprite_height - 12)
                 labels.append(((x, bottom), kind, name, action if self.near_marker(point) else ""))
@@ -663,7 +668,7 @@ class WorldScene(Scene):
                 if not self.guard_present(gate):
                     continue
                 mark(gate.guard_position or gate.rect.center, "encounter", "地牢守衛・隊長",
-                     f"{self.interaction_key()} 挑戰", round(self.npc_height * self.zoom))
+                     f"{self.interaction_key()} 挑戰", round(self.captain_height * self.zoom))
                 continue
             locked = gate.requires_flag and not session.flags.get(gate.requires_flag)
             if (locked and gate.light) or not gate.label:

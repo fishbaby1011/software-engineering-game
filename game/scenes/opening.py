@@ -33,7 +33,7 @@ class OpeningScene(Scene):
         father = p.image("tutorial-father.png")
         self.father = pygame.transform.scale(father, (244, 254))
         captain = p.image("captain.png", "battle")
-        self.captain = pygame.transform.scale_by(captain, 270 / captain.get_height())
+        self.captain = pygame.transform.scale_by(captain, 400 / captain.get_height())
         sprite = p.image("world-traveler.svg")
         self.fallback = pygame.transform.scale(sprite, (159, 189))
         if "opening" not in p.backgrounds:
@@ -133,7 +133,7 @@ class OpeningScene(Scene):
             # He fades in out of the portal's light while stepping forward.
             self.captain.set_alpha(round(255 * min(1, step * 2)))
             canvas.blit(self.captain, self.captain.get_rect(
-                midbottom=(round(self.portal_x - 190 * step), self.ground_y + 1)))
+                midbottom=(round(self.portal_x - 270 * step), self.ground_y + 1)))
 
     def render(self, canvas):
         p = self.app.paint
