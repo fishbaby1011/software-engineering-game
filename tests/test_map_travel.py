@@ -805,6 +805,7 @@ def test_dungeon_relic_opens_the_royal_city_route_after_reload(app):
     press(app, pygame.K_ESCAPE)
     assert app.stack.top.name == "world" and "relic_obtained" not in session.flags
     press(app, pygame.K_e)
+    app.stack.top.symbols = type(app.stack.top).symbols  # a known layout for the key presses below
     press(app)
     for _ in range(3):
         press(app, pygame.K_RIGHT)

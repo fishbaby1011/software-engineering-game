@@ -1,3 +1,5 @@
+from random import sample
+
 import pygame
 
 from core.scenes import Scene
@@ -45,6 +47,9 @@ class PuzzleScene(Scene):
         self.columns = 2 if royal else 4
         if royal:
             self.cells = self.royal_cells
+        else:
+            # Four of each totem, in a new order every time the puzzle is opened.
+            self.symbols = "".join(sample(self.symbols, len(self.symbols)))
         self.cursor = 0
         self.selected = set()
         self.notice = ""

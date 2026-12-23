@@ -5,6 +5,7 @@ from core.app import App
 from domain.items import CAPTAIN_TOKEN, FATHER_TOKEN, change_equipment, receive
 from domain.session import GameSession
 from scenes.battle import BattleScene
+from scenes.story import PuzzleScene
 from systems import story
 
 
@@ -199,3 +200,24 @@ def test_king_dialogue_is_not_repeated_on_a_second_try(app):
     app.stack.pop()
     press(app, pygame.K_e)
     assert app.stack.top.name == "battle"
+
+
+def test_dungeon_totems_are_shuffled_and_always_solvable(app):
+    layouts = set()
+    for _ in range(20):
+        solved = []
+        puzzle = PuzzleScene(app, lambda: solved.append(True))
+        app.stack.push(puzzle)
+        layouts.add(puzzle.symbols)
+        assert all(puzzle.symbols.count(symbol) == 4 for symbol in "◆▲●■")
+        layout = puzzle.symbols
+        puzzle.select()
+        press(app, pygame.K_r)
+        assert puzzle.symbols == layout and not puzzle.selected
+        for index in [i for i, symbol in enumerate(layout) if symbol == layout[5]]:
+            puzzle.cursor = index
+            puzzle.select()
+        assert solved
+        app.stack.pop()
+    assert len(layouts) > 1
+    assert PuzzleScene(app, lambda: None, royal=True).symbols == PuzzleScene.symbols
