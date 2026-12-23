@@ -115,6 +115,18 @@ def test_every_step_survives_a_reload(app, flags):
     app.render()
 
 
+@pytest.mark.parametrize("carried", [True, False])
+def test_captain_only_recognizes_a_token_the_traveler_carries(app, carried):
+    if carried:
+        receive(app.session, FATHER_TOKEN)
+    world = start_adventure(app, *story.STEP_FLAGS[:3])
+    app.session.position = [2230, 744]
+    app.update(.02)
+    assert any("20 年前" in line["text"] for line in world.dialogue.lines) is carried
+    talk_through(app)
+    assert app.stack.top.name == "battle"
+
+
 def test_older_saves_join_at_the_cellar_without_blocked_roads(app):
     session = app.session
     session.flags.update(father_talked=True, opening_seen=True)

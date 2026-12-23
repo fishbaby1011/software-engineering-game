@@ -5,6 +5,7 @@ from dataclasses import dataclass
 YEARS_LATER = ((3.6, ("20 年後",)),)
 SUNRISE = (
     (9, ("太陽高高升起。", "沒有比 50 年來從未出現的太陽，", "更能代表反抗的信號了。")),
+    (8, ("被神都獨占的太陽，", "終於照到了這裡。", "這就是父親說過的訊號。")),
     (5, ("這象徵著，起義的時刻已經到來。",)),
 )
 # Drawn from the team's synopsis: their palace subtitle is still blank.

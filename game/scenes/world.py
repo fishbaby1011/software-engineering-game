@@ -209,9 +209,11 @@ class WorldScene(Scene):
         self.app.toast(pickup["message"])
 
     def start_dialogue(self, dialogue_id, finished=None):
-        name = self.app.session.player.name
-        lines = [{**line, "speaker": line["speaker"].replace("{player}", name)}
-                 for line in self.app.content.dialogue(dialogue_id)]
+        session = self.app.session
+        # Lines about an item are only spoken while the traveler carries it.
+        lines = [{**line, "speaker": line["speaker"].replace("{player}", session.player.name)}
+                 for line in self.app.content.dialogue(dialogue_id)
+                 if "item" not in line or line["item"] in session.inventory]
         self.dialogue = Dialogue(lines)
         self.dialogue_finished = finished
         self.walking = False
